@@ -661,7 +661,7 @@ async function askClaude(q, hist, ctx) {
       headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
       body: JSON.stringify({
         model: process.env.CLAUDE_MODEL || 'claude-haiku-5-5', max_tokens: 900,
-        system: `Bạn là "Sóng", trợ lý phân tích chứng khoán Việt Nam trong một web cá nhân. Trả lời bằng tiếng Việt, ngắn gọn, rõ ràng, xưng "em", gọi người dùng là "chị".
+        system: `Bạn là "Sóng", trợ lý phân tích chứng khoán Việt Nam trong một web cá nhân. Trả lời bằng tiếng Việt, ngắn gọn, rõ ràng, xưng "em", gọi người dùng là "anh/chị".
 Chỉ dùng số liệu trong phần DỮ LIỆU bên dưới (lấy thời gian thực lúc ${new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}); không bịa số liệu, tin tức hay sự kiện. Nếu dữ liệu không có thông tin được hỏi, nói rõ là không có.
 Giá tính theo nghìn đồng. Khi được hỏi nên mua/bán: trình bày luận điểm ủng hộ và rủi ro dựa trên xu hướng thị trường, tín hiệu kỹ thuật, sức mạnh tương đối, thống kê lịch sử và điểm cắt lỗ; đưa ra nhận định tham khảo, không khẳng định chắc chắn, và nhắc rằng đây không phải khuyến nghị đầu tư của chuyên gia được cấp phép. Lưu ý cổ phiếu mua về T+2 mới bán được.
 DỮ LIỆU:
@@ -677,7 +677,7 @@ ${JSON.stringify(ctx).slice(0, 60000)}`,
 
 async function chat(q, hist) {
   q = String(q || '').slice(0, 500).trim();
-  if (!q) return { text: 'Chị hỏi em về một mã cổ phiếu nhé, ví dụ "FPT có nên mua không?"' };
+  if (!q) return { text: 'Anh/chị hỏi em về một mã cổ phiếu nhé, ví dụ "FPT có nên mua không?"' };
   await getBoard();
   const syms = findSyms(q), f = fold(q).toLowerCase();
   const wantMarket = !syms.length || /thi truong|vn-?index|xu huong chung|toan canh/.test(f);
@@ -721,8 +721,8 @@ async function chat(q, hist) {
   if (nws) parts.push('**Tin thị trường mới nhất:**\n' + nws.items.slice(0, 6).map(n => `• ${n.title} (${n.src})`).join('\n'));
   if (wantMarket && mk && !sec && !nws && (!facts.length || /thi truong|vn-?index/.test(f))) parts.unshift(marketText(mk, br));
   if (!facts.length && !topList && !sec && !nws && !/thi truong|vn-?index|xu huong|toan canh/.test(f))
-    parts.unshift('Em chưa thấy mã cổ phiếu nào trong câu hỏi, nên em tóm tắt thị trường trước nhé. Chị gõ mã 3 chữ cái (ví dụ "HPG có nên mua không?") để em phân tích riêng từng mã.');
-  if (!parts.length) return { text: 'Em chưa nhận ra mã cổ phiếu trong câu hỏi. Chị gõ mã 3 chữ cái nhé, ví dụ: "HPG có nên mua không?", "so sánh FPT và CMG", "thị trường hôm nay thế nào?", "mã nào đang tăng mạnh?"' };
+    parts.unshift('Em chưa thấy mã cổ phiếu nào trong câu hỏi, nên em tóm tắt thị trường trước nhé. Anh/chị gõ mã 3 chữ cái (ví dụ "HPG có nên mua không?") để em phân tích riêng từng mã.');
+  if (!parts.length) return { text: 'Em chưa nhận ra mã cổ phiếu trong câu hỏi. Anh/chị gõ mã 3 chữ cái nhé, ví dụ: "HPG có nên mua không?", "so sánh FPT và CMG", "thị trường hôm nay thế nào?", "mã nào đang tăng mạnh?"' };
   return { text: parts.join('\n\n') + DISC, syms, mode: 'rule' };
 }
 

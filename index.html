@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Sóng – Chứng khoán thời gian thực</title>
+<title>Sóng – Nắm bắt nhịp điệu thị trường</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -41,7 +41,7 @@ button,input,select{font:inherit;color:inherit}
 @media(max-width:820px){.top{grid-template-columns:1fr auto}.idx{grid-column:1/-1;order:3}.brand span{display:none}}
 </style>
 <header class="top">
-  <div class="brand"><b>Sóng</b><span>Phân tích chứng khoán thời gian thực</span></div>
+  <div class="brand"><b>Sóng</b><span>Nắm bắt nhịp điệu thị trường</span></div>
   <div id="idx" class="idx"></div>
   <div class="status"><button id="regPill" class="pill" hidden title="Xu hướng VN-Index"></button><i id="dot"></i><span id="stxt">Đang kết nối…</span></div>
 </header>
@@ -904,7 +904,7 @@ function md(t) {
 function addMsg(cls, html) { const d = document.createElement('div'); d.className = 'msg ' + cls; d.innerHTML = html; $('#chatLog').appendChild(d); $('#chatLog').scrollTop = 1e9; return d; }
 function openChat() {
   $('#chat').hidden = false; $('#chatBtn').hidden = true;
-  if (!$('#chatLog').children.length) addMsg('b', 'Chào chị! Em là <b>Sóng</b>. Chị hỏi em về bất kỳ mã cổ phiếu nào (gõ mã 3 chữ cái), về thị trường hôm nay, hoặc nhờ em so sánh các mã nhé. Em trả lời bằng số liệu thời gian thực trên web.');
+  if (!$('#chatLog').children.length) addMsg('b', 'Chào Anh/chị! Em là <b>Sóng</b>, cùng Anh/chị nắm bắt nhịp điệu thị trường. Anh/chị hỏi em về bất kỳ mã cổ phiếu nào (gõ mã 3 chữ cái), về thị trường hôm nay, hoặc nhờ em so sánh các mã nhé. Em trả lời bằng số liệu thời gian thực trên web.');
   setTimeout(() => $('#chatQ').focus(), 50);
 }
 async function ask(q) {
