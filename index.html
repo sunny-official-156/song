@@ -244,6 +244,14 @@ h2{font-size:16px;margin:18px 0 10px;font-weight:700}
     <p class="mut" style="margin:0 0 10px;max-width:85ch">Mỗi ngành được so với VN-Index theo hai trục: <b>sức mạnh 20 phiên</b> (trục ngang) và <b>động lượng 5 phiên</b> (trục dọc), tính trên các mã thanh khoản cao nhất trong ngành. Góc trên phải là ngành <b>dẫn dắt</b>, trên trái là <b>đang mạnh lên</b>, dưới phải là <b>đang suy yếu</b>, dưới trái là <b>tụt hậu</b>. Bấm vào một ngành để xem bảng giá của ngành đó.</p>
     <div class="card"><div class="rrg" id="rrgFig"><svg id="rrgSvg" role="img" aria-label="Bản đồ sức mạnh ngành"></svg></div></div>
     <div class="card scroll" style="margin-top:12px"><table class="st-tbl" id="secTbl"><tbody><tr><td class="mut">Đang tính toán theo ngành (lần đầu khoảng 30–60 giây)…</td></tr></tbody></table></div>
+    <h2>Chọn mã từ nhóm ngành mạnh</h2>
+    <p class="mut" style="margin:0 0 10px;max-width:85ch">Lấy tối đa 12 mã thanh khoản cao nhất (GT ≥ 1 tỷ/phiên) trong các ngành đang <b>Dẫn dắt</b> hoặc <b>Đang mạnh lên</b>, rồi chấm điểm theo 4 yếu tố: tín hiệu kỹ thuật, sức mạnh so với VN-Index, kỳ vọng từ kiểm định và vị trí của ngành. Mã đứng đầu là mã hội đủ nhiều yếu tố tốt nhất.</p>
+    <div class="bar" style="padding:0">
+      <div class="seg" id="pkSeg"><button data-q="lead,improve" class="on">Cả hai nhóm</button><button data-q="lead">Dẫn dắt</button><button data-q="improve">Đang mạnh lên</button></div>
+      <label class="chk"><input type="checkbox" id="pkPos"> Chỉ mã tín hiệu tích cực</label>
+      <span class="mut" id="pkMsg"></span>
+    </div>
+    <div class="card scroll" style="margin-top:10px"><table class="st-tbl" id="pkTbl"><tbody><tr><td class="mut">Đang chọn mã…</td></tr></tbody></table></div>
     <div class="note">Dòng tiền = giá trị giao dịch hôm nay của các mã dẫn dắt so với trung bình 20 phiên (×1,5 trở lên là tiền vào mạnh). Phân ngành theo chuẩn ICB cấp 2 của VNDirect.</div>
   </div>
 </section>
@@ -342,7 +350,7 @@ h2{font-size:16px;margin:18px 0 10px;font-weight:700}
 <div id="chat" hidden role="dialog" aria-label="Chatbot Hỏi Sóng">
   <div class="chh"><b>Hỏi Sóng</b><small id="chatMode">trả lời bằng dữ liệu thời gian thực</small><button class="x" id="chatX" title="Đóng" style="width:36px;height:36px">✕</button></div>
   <div id="chatLog"></div>
-  <div class="chs" id="chatSug"><button>Thị trường hôm nay thế nào?</button><button>FPT có nên mua không?</button><button>So sánh HPG và HSG</button><button>Ngành nào đang chạy?</button><button>Tin tức thị trường hôm nay</button><button>Mã nào đang tăng mạnh?</button><button>VCB đang yếu hay mạnh hơn thị trường?</button></div>
+  <div class="chs" id="chatSug"><button>Thị trường hôm nay thế nào?</button><button>FPT có nên mua không?</button><button>So sánh HPG và HSG</button><button>Ngành nào đang chạy?</button><button>Nên chọn mã nào trong ngành mạnh?</button><button>Tin tức thị trường hôm nay</button><button>Mã nào đang tăng mạnh?</button><button>VCB đang yếu hay mạnh hơn thị trường?</button></div>
   <form id="chatF"><input id="chatQ" placeholder="Hỏi về một mã, ví dụ: MWG có nên mua?" autocomplete="off" maxlength="500"><button class="btn" type="submit">Gửi</button></form>
 </div>
 
@@ -973,6 +981,34 @@ function gotoSector(code) { S.sec = code; $('#secSel').value = code; setEx('ALL'
 $('#secTbl').addEventListener('click', e => { const l = e.target.closest('[data-s]'); if (l) return openDetail(l.dataset.s); const tr = e.target.closest('tr[data-sec]'); if (tr) gotoSector(tr.dataset.sec); });
 $('#rrgSvg').addEventListener('click', e => { const c = e.target.closest('[data-sec]'); if (c) gotoSector(c.dataset.sec); });
 $('#secSel').addEventListener('change', e => { S.sec = e.target.value; renderBoard(); renderBreadth(); });
+
+/* ---- chọn mã trong ngành mạnh ---- */
+let PK = null, pkQ = 'lead,improve';
+async function loadPicks() {
+  $('#pkMsg').textContent = 'Đang chấm điểm các mã…';
+  try {
+    const r = await fetch('/api/sectorpicks?quad=' + pkQ).then(r => r.json()); if (r.error) throw new Error(r.error);
+    PK = r; renderPicks();
+  } catch (e) { $('#pkMsg').textContent = 'Lỗi: ' + e.message; }
+}
+function renderPicks() {
+  if (!PK) return;
+  let rows = PK.rows;
+  if ($('#pkPos').checked) rows = rows.filter(r => r.score >= 2);
+  $('#pkMsg').textContent = `${rows.length} mã · ${PK.sectors.map(x => x.name).join(', ') || 'không có ngành nào ở nhóm này'}`;
+  $('#pkTbl').innerHTML = rows.length ? '<thead><tr><th>#</th><th>Mã</th><th style="text-align:left">Ngành</th><th>Giá</th><th>Hôm nay</th><th>1 tuần</th><th>1 tháng</th><th>RS 20p</th><th>RSI</th><th>Kỳ vọng 5p</th><th style="text-align:left">Tín hiệu</th><th>Đánh giá</th></tr></thead><tbody>' +
+    rows.slice(0, 60).map((r, i) => `<tr data-s="${esc(r.s)}" style="cursor:pointer"><td class="mut">${i + 1}</td><td><b class="${cl(r, r.last)}">${esc(r.s)}</b></td>
+      <td style="text-align:left;white-space:normal;font-weight:400">${esc(r.sec)} <span class="qd ${esc(r.quad)}">${esc(r.quadLabel)}</span></td>
+      <td class="${cl(r, r.last)}">${P(r.last)}</td><td class="${sg(r.pct)}">${pc(r.pct)}</td><td class="${sg(r.chg5)}">${pc(r.chg5)}</td><td class="${sg(r.chg20)}">${pc(r.chg20)}</td>
+      <td class="${sg(r.rs20)}">${r.rs20 == null ? '—' : (r.rs20 > 0 ? '+' : '') + r.rs20.toFixed(1)}</td><td>${r.rsi == null ? '—' : r.rsi.toFixed(0)}</td>
+      <td class="${sg(r.exp5)}">${r.exp5 == null ? '—' : pc(r.exp5)}</td>
+      <td style="text-align:left;white-space:normal;font-weight:400">${r.signals.map(x => `<span class="tag ${x.pos > 0 ? 'p' : 'n'}">${esc(x.t)}</span>`).join('') || '<span class="mut">—</span>'}</td>
+      <td><span class="vd ${r.score >= 2 ? 'up' : r.score <= -2 ? 'dn' : 'rf'}">${esc(r.verdict)}</span></td></tr>`).join('') + '</tbody>'
+    : '<tbody><tr><td class="mut">Không có mã phù hợp.</td></tr></tbody>';
+}
+$('#pkSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; pkQ = b.dataset.q; $$('#pkSeg button').forEach(x => x.classList.toggle('on', x === b)); loadPicks(); });
+$('#pkPos').addEventListener('change', renderPicks);
+$('#pkTbl').addEventListener('click', e => { const tr = e.target.closest('tr[data-s]'); if (tr) openDetail(tr.dataset.s); });
 /* ---- tin tức ---- */
 let NEWS = null;
 const ago = t => { const m = (Date.now() - t) / 60000; return !t ? '' : m < 60 ? Math.max(1, Math.round(m)) + ' phút trước' : m < 1440 ? Math.round(m / 60) + ' giờ trước' : new Date(t).toLocaleDateString('vi-VN'); };
@@ -1029,7 +1065,7 @@ function setView(v) {
   if (v === 'market') renderMarket();
   if (v === 'scan') renderScan();
   if (v === 'trend') loadTrend();
-  if (v === 'sector') loadSectors();
+  if (v === 'sector') { loadSectors(); loadPicks(); }
   if (v === 'news') loadNews();
   if (location.hash.slice(1) !== v) history.replaceState(null, '', '#' + v);
 }

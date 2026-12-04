@@ -495,6 +495,30 @@ async function sectors() {
   });
 }
 
+// Chọn mã trong các nhóm ngành Dẫn dắt / Đang mạnh lên
+async function sectorPicks(quads) {
+  const key = 'picks:' + quads.slice().sort().join(',');
+  return cached(key, inSession() ? 3 * 60e3 : 20 * 60e3, async () => {
+    const [sc, b, ctx] = await Promise.all([sectors(), getBoard(), evalCtx()]);
+    const sm = await sectorMap();
+    const secs = sc.sectors.filter(x => quads.includes(x.quad));
+    const cand = [];
+    for (const sec of secs) {
+      const st = b.stocks.filter(s => sm.bySym[s.s] === sec.code && s.val >= 1e9).sort((x, y) => y.val - x.val).slice(0, 12);
+      for (const s of st) cand.push({ s, sec });
+    }
+    const rows = await pool(cand, 6, async ({ s, sec }) => {
+      const r = await evalStock(s, ctx).catch(() => null);
+      if (!r) return null;
+      // điểm chọn mã: kỹ thuật + mạnh hơn thị trường + kỳ vọng kiểm định + ngành dẫn dắt
+      const pick = r.score + (r.rs20 != null ? Math.max(-3, Math.min(3, r.rs20 / 4)) : 0) + (r.exp5 != null ? r.exp5 * 2 : 0) + (sec.quad === 'lead' ? 1 : 0.5);
+      return { ...r, sec: sec.name, secCode: sec.code, quad: sec.quad, quadLabel: sec.quadLabel, pick };
+    });
+    const ok = rows.filter(Boolean).sort((x, y) => y.pick - x.pick);
+    return { t: Date.now(), quads, sectors: secs.map(x => ({ code: x.code, name: x.name, quad: x.quad, quadLabel: x.quadLabel })), market: ctx.mreg == null ? null : TA.REG[ctx.mreg], rows: ok };
+  });
+}
+
 /* ---------- tin tức ---------- */
 const FEEDS = [['CafeF', 'https://cafef.vn/thi-truong-chung-khoan.rss'], ['Vietstock', 'https://vietstock.vn/830/chung-khoan/co-phieu.rss'], ['VnExpress', 'https://vnexpress.net/rss/kinh-doanh.rss']];
 const decode = t => String(t || '').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/<[^>]+>/g, ' ')
@@ -664,6 +688,7 @@ async function chat(q, hist) {
   const wantSec = /nganh|dong tien|nhom|sector|song nganh/.test(f);
   const wantNews = /\btin\b|tin tuc|news|su kien|thong tin moi/.test(f);
   const sec = wantSec ? await sectors().catch(() => null) : null;
+  const picks = wantSec && /chon|ma nao|goi y|nen mua|co phieu nao/.test(f) ? await sectorPicks(['lead', 'improve']).catch(() => null) : null;
   const nws = wantNews && !syms.length ? await news().catch(() => null) : null;
   let topList = null;
   if (tops) {
@@ -675,6 +700,7 @@ async function chat(q, hist) {
     const ctx = { thi_truong: mk && { ...mk, series: undefined }, do_rong: br,
       ma: facts.map(x => ({ bang_gia: x.s, nganh: x.sec, nganh_xu_huong: x.secInfo, phan_tich: x.a, so_voi_thi_truong: x.st, co_ban: x.ra, tin_tuc: x.nw.map(n => ({ tieu_de: n.title, tom_tat: n.desc, nguon: n.src, ngay: new Date(n.t).toISOString().slice(0, 10) })) })),
       top: topList, nganh: sec && sec.sectors.map(x => ({ ...x, leaders: x.leaders.map(l => l.s) })),
+      ma_trong_nganh_manh: picks && picks.rows.slice(0, 15).map(r => ({ ma: r.s, nganh: r.sec, trang_thai_nganh: r.quadLabel, danh_gia: r.verdict, diem: r.score, rs20: r.rs20, chg20: r.chg20, rsi: r.rsi, ky_vong_5p: r.exp5, tin_hieu: r.signals.map(x => x.t) })),
       tin_thi_truong: nws && nws.items.slice(0, 15).map(n => ({ tieu_de: n.title, tom_tat: n.desc, nguon: n.src, ngay: new Date(n.t).toISOString().slice(0, 16) })) };
     const ai = await askClaude(q, Array.isArray(hist) ? hist.filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string') : [], ctx);
     if (ai) return { text: ai + DISC, syms, mode: 'ai' };
@@ -691,6 +717,7 @@ async function chat(q, hist) {
     const g = q => sec.sectors.filter(x => x.quad === q).map(x => `${x.name} (${x.leaders.slice(0, 2).map(l => l.s).join(', ')})`);
     parts.push(`**Ngành theo dòng tiền & sức mạnh so với VN-Index:**\n• Dẫn dắt: ${g('lead').join('; ') || '—'}\n• Đang mạnh lên: ${g('improve').join('; ') || '—'}\n• Đang suy yếu: ${g('weak').join('; ') || '—'}\n• Tụt hậu: ${g('lag').join('; ') || '—'}\nNgành nổi bật nhất lúc này: **${sec.sectors[0].name}**, hôm nay ${sp(sec.sectors[0].pct)}${sec.sectors[0].flow ? `, dòng tiền bằng ${sec.sectors[0].flow.toFixed(1)} lần trung bình` : ''}.`);
   }
+  if (picks && picks.rows.length) parts.push('**Mã nổi bật trong nhóm ngành Dẫn dắt / Đang mạnh lên** (xếp theo kỹ thuật, sức mạnh so với thị trường và kiểm định):\n' + picks.rows.slice(0, 6).map(r => `• **${r.s}** (${r.sec}, ${r.quadLabel}): ${r.verdict}, 1 tháng ${sp(r.chg20)}, RS ${r.rs20 != null ? (r.rs20 > 0 ? '+' : '') + r.rs20.toFixed(1) : '—'}${r.exp5 != null ? `, kỳ vọng 5 phiên ${sp(r.exp5)}` : ''}`).join('\n'));
   if (nws) parts.push('**Tin thị trường mới nhất:**\n' + nws.items.slice(0, 6).map(n => `• ${n.title} (${n.src})`).join('\n'));
   if (wantMarket && mk && !sec && !nws && (!facts.length || /thi truong|vn-?index/.test(f))) parts.unshift(marketText(mk, br));
   if (!facts.length && !topList && !sec && !nws && !/thi truong|vn-?index|xu huong|toan canh/.test(f))
@@ -767,6 +794,10 @@ async function handle(req, res) {
     }
     if (p === '/api/market') return json(res, await market());
     if (p === '/api/sectors') return json(res, await sectors());
+    if (p === '/api/sectorpicks') {
+      const qs = String(q.get('quad') || 'lead,improve').split(',').filter(x => ['lead', 'improve', 'weak', 'lag'].includes(x));
+      return json(res, await sectorPicks(qs.length ? qs : ['lead', 'improve']));
+    }
     if (p === '/api/news') { const sym = cleanSym(q.get('symbol')); return json(res, sym ? { items: await stockNews(sym) } : await news()); }
     if (p === '/api/analyze') {
       const sym = cleanSym(q.get('symbol')); await getBoard();
@@ -816,6 +847,7 @@ if (require.main === module) {
         await sectorMap().catch(() => {});
         await backtest('HOSE', 100).then(r => log(`Kiểm định sẵn sàng: ${r.used} mã`)).catch(e => log('⚠ Kiểm định lỗi:', e.message));
         await Promise.allSettled([sectors(), scan('HOSE', 100), news(), market(), breadth()]);
+        await sectorPicks(['lead', 'improve']).catch(() => {});
         log('Đã chạy sẵn: ngành, bộ lọc, tin tức, xu hướng');
       }, 2000);
     }).catch(e => log('⚠ Chưa tải được bảng giá:', e.message));
