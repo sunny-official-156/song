@@ -65,14 +65,17 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid 
 <nav class="tabs" id="tabs">
   <button data-v="board" class="on">Bảng giá</button>
   <button data-v="market">Toàn cảnh thị trường</button>
+  <button data-v="sector">Ngành &amp; dòng tiền</button>
   <button data-v="trend">Xu hướng &amp; chiến lược</button>
   <button data-v="scan">Bộ lọc kỹ thuật</button>
+  <button data-v="news">Tin tức</button>
 </nav>
 <div class="bar" id="mainbar">
   <div class="seg" id="exSeg">
     <button data-ex="ALL">Tất cả</button><button data-ex="HOSE">HOSE</button><button data-ex="HNX">HNX</button><button data-ex="UPCOM">UPCoM</button><button data-ex="WATCH">★ Theo dõi</button>
   </div>
   <input type="search" id="q" placeholder="Tìm mã hoặc tên công ty…" autocomplete="off">
+  <select id="secSel" aria-label="Lọc theo ngành"><option value="">Tất cả ngành</option></select>
   <label class="chk"><input type="checkbox" id="book"> Dư mua/bán</label>
   <span id="cnt" class="mut"></span>
 </div>
@@ -154,6 +157,7 @@ h2{font-size:16px;margin:18px 0 10px;font-weight:700}
       <button class="btn" id="scGo">Quét ngay</button>
       <span id="scMsg" class="mut"></span>
     </div>
+    <form class="bar" id="scFind" style="padding:0;margin-top:10px"><input type="search" id="scQ" placeholder="Tra cứu đánh giá một mã bất kỳ, ví dụ: VNM" autocomplete="off" style="max-width:300px"><button class="btn" type="submit" style="background:var(--pn2);color:var(--ink);border:1px solid var(--ln)">Xem đánh giá</button></form>
     <div class="chips" id="scChips">
       <button class="chip" data-f="pos">Đánh giá tích cực</button>
       <button class="chip" data-f="breakout">Vượt đỉnh 20 phiên</button>
@@ -165,6 +169,7 @@ h2{font-size:16px;margin:18px 0 10px;font-weight:700}
       <button class="chip" data-f="aboveMA">Trên MA20 & MA50</button>
       <button class="chip" data-f="trend">Thuận xu hướng</button>
       <button class="chip" data-f="rs">Mạnh hơn thị trường</button>
+      <button class="chip" data-f="exp">Kỳ vọng 5 phiên dương</button>
       <button class="chip" data-f="neg">Đánh giá tiêu cực</button>
     </div>
     <div class="tw" style="margin:0;max-height:none"><table id="scTbl"><thead></thead><tbody></tbody></table><div id="scEmpty" class="empty">Bấm “Quét ngay” để bắt đầu.</div></div>
@@ -221,6 +226,35 @@ h2{font-size:16px;margin:18px 0 10px;font-weight:700}
     </div>
   </div>
 </section>
+<style>
+.rrg{position:relative;min-height:380px}.rrg>svg{position:absolute;inset:0;width:100%;height:100%}
+.qd{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap}
+.qd.lead{background:rgba(30,212,124,.18);color:var(--up)}.qd.improve{background:rgba(76,157,255,.18);color:var(--acc)}
+.qd.weak{background:rgba(243,200,69,.18);color:var(--rf)}.qd.lag{background:rgba(255,79,95,.18);color:var(--dn)}
+#secTbl tbody tr{cursor:pointer}#secTbl tbody tr:hover td{background:#131b26}
+.lc{display:inline-block;margin:1px 3px 1px 0;padding:1px 6px;border-radius:4px;background:var(--pn2);font-size:12px;cursor:pointer}
+.nl{list-style:none;margin:0;padding:0}.nl li{padding:10px 0;border-bottom:1px solid var(--ln);display:grid;grid-template-columns:110px minmax(0,1fr);gap:4px 12px}
+.nl li:last-child{border:0}.nl time{color:var(--mut);font-size:12px}.nl a{color:var(--ink);text-decoration:none;font-weight:600}.nl a:hover{color:var(--acc)}
+.nl .src{color:var(--mut);font-size:12px}
+@media(max-width:600px){.nl li{grid-template-columns:1fr}}
+</style>
+<section id="v-sector" class="view">
+  <div class="wrap">
+    <h2>Ngành nào đang chạy? <span class="mut" style="font-weight:400" id="secMsg"></span></h2>
+    <p class="mut" style="margin:0 0 10px;max-width:85ch">Mỗi ngành được so với VN-Index theo hai trục: <b>sức mạnh 20 phiên</b> (trục ngang) và <b>động lượng 5 phiên</b> (trục dọc), tính trên các mã thanh khoản cao nhất trong ngành. Góc trên phải là ngành <b>dẫn dắt</b>, trên trái là <b>đang mạnh lên</b>, dưới phải là <b>đang suy yếu</b>, dưới trái là <b>tụt hậu</b>. Bấm vào một ngành để xem bảng giá của ngành đó.</p>
+    <div class="card"><div class="rrg" id="rrgFig"><svg id="rrgSvg" role="img" aria-label="Bản đồ sức mạnh ngành"></svg></div></div>
+    <div class="card scroll" style="margin-top:12px"><table class="st-tbl" id="secTbl"><tbody><tr><td class="mut">Đang tính toán theo ngành (lần đầu khoảng 30–60 giây)…</td></tr></tbody></table></div>
+    <div class="note">Dòng tiền = giá trị giao dịch hôm nay của các mã dẫn dắt so với trung bình 20 phiên (×1,5 trở lên là tiền vào mạnh). Phân ngành theo chuẩn ICB cấp 2 của VNDirect.</div>
+  </div>
+</section>
+<section id="v-news" class="view">
+  <div class="wrap">
+    <h2>Tin tức thị trường <span class="mut" style="font-weight:400" id="newsMsg"></span></h2>
+    <div class="bar" style="padding:0 0 10px"><input type="search" id="newsQ" placeholder="Lọc theo mã hoặc từ khoá, ví dụ: HPG, lãi suất…" autocomplete="off"><span class="mut" id="newsCnt"></span></div>
+    <div class="card"><ul class="nl" id="newsList"><li class="mut">Đang tải tin…</li></ul></div>
+    <div class="note">Tiêu đề và đường dẫn lấy từ RSS của CafeF, Vietstock, VnExpress và tin theo mã của VNDirect. Bấm tiêu đề để đọc bài gốc.</div>
+  </div>
+</section>
 </main>
 
 <style>
@@ -274,6 +308,7 @@ h2{font-size:16px;margin:18px 0 10px;font-weight:700}
       <div class="ch" id="cMacd"><span class="lb">MACD 12·26·9</span></div>
       <div class="card" id="dTech" style="margin-top:12px"></div>
       <div class="card" id="dTrend" style="margin-top:12px"></div>
+      <div class="card" id="dNews" style="margin-top:12px"></div>
     </div>
     <div class="side">
       <div class="card"><h3>Sổ lệnh</h3><table class="ob" id="dBook"></table></div>
@@ -307,7 +342,7 @@ h2{font-size:16px;margin:18px 0 10px;font-weight:700}
 <div id="chat" hidden role="dialog" aria-label="Chatbot Hỏi Sóng">
   <div class="chh"><b>Hỏi Sóng</b><small id="chatMode">trả lời bằng dữ liệu thời gian thực</small><button class="x" id="chatX" title="Đóng" style="width:36px;height:36px">✕</button></div>
   <div id="chatLog"></div>
-  <div class="chs" id="chatSug"><button>Thị trường hôm nay thế nào?</button><button>FPT có nên mua không?</button><button>So sánh HPG và HSG</button><button>Mã nào đang tăng mạnh?</button><button>VCB đang yếu hay mạnh hơn thị trường?</button></div>
+  <div class="chs" id="chatSug"><button>Thị trường hôm nay thế nào?</button><button>FPT có nên mua không?</button><button>So sánh HPG và HSG</button><button>Ngành nào đang chạy?</button><button>Tin tức thị trường hôm nay</button><button>Mã nào đang tăng mạnh?</button><button>VCB đang yếu hay mạnh hơn thị trường?</button></div>
   <form id="chatF"><input id="chatQ" placeholder="Hỏi về một mã, ví dụ: MWG có nên mua?" autocomplete="off" maxlength="500"><button class="btn" type="submit">Gửi</button></form>
 </div>
 
@@ -334,7 +369,7 @@ const S = {
   map: new Map(), indices: [], board: null, view: 'board',
   ex: store.get('ex', 'ALL'), q: '', sort: store.get('sort', { k: 'val', d: -1 }),
   watch: new Set(store.get('watch', ['FPT', 'HPG', 'VCB', 'MWG', 'SSI'])), book: store.get('book', false),
-  scan: null, scanF: new Set(), scanSort: { k: 'score', d: -1 },
+  scan: null, scanF: new Set(), scanSort: { k: 'score', d: -1 }, sec: '', secNames: null,
 };
 
 /* ---- định dạng ---- */
@@ -389,6 +424,7 @@ function filtered() {
   if (S.ex === 'WATCH') a = a.filter(s => S.watch.has(s.s));
   else if (S.ex !== 'ALL') a = a.filter(s => s.ex === S.ex);
   if (q) a = a.filter(s => fold(s.s).startsWith(q) || (q.length > 1 && fold(s.n).includes(q)));
+  if (S.sec) a = a.filter(s => s.sec === S.sec);
   const { k, d } = S.sort;
   a.sort((x, y) => k === 's' ? d * x.s.localeCompare(y.s) : d * ((sortVal(x, k) || 0) - (sortVal(y, k) || 0)) || x.s.localeCompare(y.s));
   return a;
@@ -483,6 +519,11 @@ function onBoard(b) {
   const prev = S.map, first = !prev.size;
   S.map = new Map(b.stocks.map(s => [s.s, s]));
   S.indices = b.indices || []; S.board = b;
+  if (b.secNames && !S.secNames) {
+    S.secNames = b.secNames;
+    $('#secSel').innerHTML = '<option value="">Tất cả ngành</option>' + Object.entries(b.secNames).sort((x, y) => x[1].localeCompare(y[1], 'vi')).map(([c, n]) => `<option value="${esc(c)}">${esc(n)}</option>`).join('');
+    $('#secSel').value = S.sec;
+  }
   const t = new Date(b.t).toLocaleTimeString('vi-VN');
   setStatus('on', `${b.session ? 'Trong phiên' : 'Ngoài giờ'} · ${b.src} · ${t}`);
   renderIdx(); renderBreadth();
@@ -498,6 +539,13 @@ function connect() {
   }
   const es = new EventSource('/api/stream');
   es.addEventListener('board', e => { try { onBoard(JSON.parse(e.data)); } catch (err) { console.error(err); } });
+  es.addEventListener('delta', e => {
+    try {
+      const d = JSON.parse(e.data), m = new Map(S.map);
+      for (const x of d.stocks) m.set(x.s, x);
+      onBoard({ ...d, stocks: [...m.values()] });
+    } catch (err) { console.error(err); }
+  });
   es.addEventListener('err', e => { try { setStatus('err', 'Lỗi nguồn: ' + JSON.parse(e.data).message); } catch {} });
   es.onerror = () => setStatus('err', 'Mất kết nối máy chủ, đang thử lại…');
 }
@@ -520,7 +568,8 @@ function openDetail(sym) {
   $('#dTech').innerHTML = '<h3>Phân tích kỹ thuật (nến ngày)</h3><span class="mut">Đang tính…</span>';
   $('#dTrend').innerHTML = isIdx(sym) ? '' : '<h3>Theo xu hướng chung</h3><span class="mut">Đang so sánh với VN-Index…</span>';
   $('#dAsk').hidden = isIdx(sym);
-  liveDetail(); loadChart(); loadRatios(sym); loadTech(sym); if (!isIdx(sym)) loadStockStat(sym);
+  $('#dNews').innerHTML = isIdx(sym) ? '' : '<h3>Tin tức liên quan</h3><span class="mut">Đang tải…</span>';
+  liveDetail(); loadChart(); loadRatios(sym); loadTech(sym); if (!isIdx(sym)) { loadStockStat(sym); loadStockNews(sym); }
   clearInterval(D.timer);
   D.timer = setInterval(() => { if (D.res !== '1D' && S.board && S.board.session) loadChart(true); }, 30000);
 }
@@ -544,7 +593,7 @@ function liveDetail() {
     return;
   }
   if (!s) { $('#dName').textContent = ''; $('#dPx').textContent = ''; return; }
-  $('#dName').textContent = `${s.n} · ${s.ex === 'UPCOM' ? 'UPCoM' : s.ex}`;
+  $('#dName').textContent = `${s.n} · ${s.ex === 'UPCOM' ? 'UPCoM' : s.ex}${s.sec && S.secNames ? ' · ' + (S.secNames[s.sec] || '') : ''}`;
   $('#dPx').innerHTML = s.last ? `<span class="${cl(s, s.last)}">${P(s.last)}<small>${s.chg > 0 ? '+' : ''}${s.chg.toFixed(2)} (${pc(s.pct)})</small></span>` : `<span class="rf">${P(s.ref)}<small>chưa khớp</small></span>`;
   $('#dBook').innerHTML = '<tr><th>KL mua</th><th>Giá mua</th><th>Giá bán</th><th>KL bán</th></tr>' +
     [0, 1, 2].map(i => `<tr><td>${V(s.bid[i][1])}</td><td class="${cl(s, s.bid[i][0])}">${bp(s.bid[i])}</td><td class="${cl(s, s.ask[i][0])}">${bp(s.ask[i])}</td><td>${V(s.ask[i][1])}</td></tr>`).join('');
@@ -677,7 +726,7 @@ async function loadTech(sym) {
 
 /* ---- bộ lọc kỹ thuật ---- */
 const SC = [
-  { k: 's', h: 'Mã', v: r => `<b class="${cl(r, r.last)}">${esc(r.s)}</b> <span class="mut" style="font-size:11px">${esc(r.ex)}</span>` },
+  { k: 's', h: 'Mã', v: r => `<b class="${cl(r, r.last)}">${esc(r.s)}</b> <span class="mut" style="font-size:11px">${esc(r.ex)}${r.sec ? ' · ' + esc(r.sec) : ''}</span>` },
   { k: 'last', h: 'Giá', v: r => `<span class="${cl(r, r.last)}">${P(r.last)}</span>` },
   { k: 'pct', h: 'Hôm nay', v: r => `<span class="${sg(r.pct)}">${pc(r.pct)}</span>` },
   { k: 'chg5', h: '1 tuần', v: r => `<span class="${sg(r.chg5)}">${pc(r.chg5)}</span>` },
@@ -686,6 +735,7 @@ const SC = [
   { k: 'm20', h: 'so MA20', v: r => r.ma20 ? `<span class="${sg(r.price - r.ma20)}">${pc((r.price / r.ma20 - 1) * 100)}</span>` : '—', sv: r => r.ma20 ? r.price / r.ma20 : 0 },
   { k: 'm50', h: 'so MA50', v: r => r.ma50 ? `<span class="${sg(r.price - r.ma50)}">${pc((r.price / r.ma50 - 1) * 100)}</span>` : '—', sv: r => r.ma50 ? r.price / r.ma50 : 0 },
   { k: 'volRatio', h: 'KL/TB20', v: r => r.volRatio == null ? '—' : `<span class="${r.volRatio >= 2 ? 'rf' : ''}">×${r.volRatio.toFixed(1)}</span>` },
+  { k: 'exp5', h: 'Kỳ vọng 5p', v: r => r.exp5 == null ? '<span class="mut">—</span>' : `<span class="${sg(r.exp5)}" title="Lãi TB khi kiểm định tổ hợp này, thắng ${r.win5.toFixed(0)}%">${pc(r.exp5)}</span>` },
   { k: 'rs20', h: 'RS 20p', v: r => r.rs20 == null ? '—' : `<span class="${sg(r.rs20)}">${r.rs20 > 0 ? '+' : ''}${r.rs20.toFixed(1)}</span>` },
   { k: 'sig', h: 'Tín hiệu', v: r => r.signals.map(x => `<span class="tag ${x.pos > 0 ? 'p' : 'n'}">${esc(x.t)}</span>`).join('') || '<span class="mut">—</span>', sv: r => r.signals.length },
   { k: 'score', h: 'Đánh giá', v: r => `<span class="vd ${r.score >= 2 ? 'up' : r.score <= -2 ? 'dn' : 'rf'}">${esc(r.verdict)} (${r.score > 0 ? '+' : ''}${r.score})</span>` },
@@ -693,7 +743,8 @@ const SC = [
 function renderScan() {
   const thead = $('#scTbl thead'), tb = $('#scTbl tbody');
   thead.innerHTML = '<tr>' + SC.map(c => `<th data-k="${c.k}">${esc(c.h)}${S.scanSort.k === c.k ? (S.scanSort.d > 0 ? ' ▴' : ' ▾') : ''}</th>`).join('') + '</tr>';
-  if (!S.scan) { tb.innerHTML = ''; return; }
+  if (!S.scan && !S.picked) { tb.innerHTML = ''; return; }
+  if (!S.scan) S.scan = { rows: [], t: Date.now(), failed: 0 };
   const F = S.scanF;
   let rows = S.scan.rows.filter(r => {
     const has = k => r.signals.some(x => x.k === k);
@@ -702,17 +753,23 @@ function renderScan() {
       if (f === 'neg' && r.score > -2) return false;
       if (f === 'aboveMA' && !(r.ma20 && r.ma50 && r.price > r.ma20 && r.price > r.ma50)) return false;
       if (f === 'rs' && !(r.rs20 > 0)) return false;
+      if (f === 'exp' && !(r.exp5 > 0)) return false;
       if (f === 'trend' && !(S.scan.market >= 3 && r.score >= 2 && r.rs20 > 0)) return false;
-      if (!['pos', 'neg', 'aboveMA', 'rs', 'trend'].includes(f) && !has(f)) return false;
+      if (!['pos', 'neg', 'aboveMA', 'rs', 'trend', 'exp'].includes(f) && !has(f)) return false;
     }
     return true;
   });
+  const sq = fold(S.scanQ || '').toUpperCase();
+  if (sq) rows = rows.filter(r => r.s.startsWith(sq));
+  if (S.picked) rows = [S.picked, ...rows.filter(r => r.s !== S.picked.s)];
   const c = SC.find(x => x.k === S.scanSort.k) || SC[SC.length - 1], d = S.scanSort.d;
   const val = r => c.sv ? c.sv(r) : r[c.k];
   rows.sort((a, b) => c.k === 's' ? d * a.s.localeCompare(b.s) : d * ((val(a) ?? -1e9) - (val(b) ?? -1e9)));
-  tb.innerHTML = rows.map(r => `<tr data-s="${esc(r.s)}">${SC.map(c => `<td>${c.v(r)}</td>`).join('')}</tr>`).join('');
+  if (S.picked && !S.scan.rows.length) rows = [S.picked];
+  tb.innerHTML = rows.map(r => `<tr data-s="${esc(r.s)}"${S.picked && r.s === S.picked.s ? ' style="outline:2px solid var(--acc);outline-offset:-2px"' : ''}>${SC.map(c => `<td>${c.v(r)}</td>`).join('')}</tr>`).join('');
   $('#scEmpty').hidden = rows.length > 0;
   $('#scEmpty').textContent = 'Không có mã nào khớp bộ lọc đang chọn.';
+  if (!S.scan.rows.length) { $('#scMsg').textContent = S.picked ? `Đánh giá riêng mã ${S.picked.s} · bấm “Quét ngay” để so với các mã khác` : ''; return; }
   $('#scMsg').textContent = `${S.scan.marketLabel ? 'VN-Index: ' + S.scan.marketLabel + ' · ' : ''}${rows.length}/${S.scan.rows.length} mã · quét lúc ${new Date(S.scan.t).toLocaleTimeString('vi-VN')}${S.scan.failed ? ` · ${S.scan.failed} mã thiếu dữ liệu` : ''}`;
 }
 async function runScan() {
@@ -864,18 +921,116 @@ $('#dAsk').addEventListener('click', () => { const sy = D.sym; closeDetail(); as
 $('#regPill').addEventListener('click', () => setView('trend'));
 $('#btGo').addEventListener('click', runBT);
 $('#btH').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; btH = +b.dataset.h; $$('#btH button').forEach(x => x.classList.toggle('on', x === b)); renderBT(); });
+
+/* ---- ngành ---- */
+let SEC = null;
+async function loadSectors() {
+  if (SEC) renderSectors();
+  try { const r = await fetch('/api/sectors').then(r => r.json()); if (r.error) throw new Error(r.error); SEC = r; renderSectors(); }
+  catch (e) { if (!SEC) $('#secTbl').innerHTML = '<tbody><tr><td class="mut">Không tải được dữ liệu ngành: ' + esc(e.message) + '</td></tr></tbody>'; }
+}
+const QC = { lead: '#1ed47c', improve: '#4c9dff', weak: '#f3c845', lag: '#ff4f5f' };
+function renderSectors() {
+  const r = SEC; if (!r) return;
+  $('#secMsg').textContent = `· VN-Index 1 tuần ${pc(r.idx.chg5)}, 1 tháng ${pc(r.idx.chg20)}`;
+  const nb = x => x == null ? '—' : (x > 0 ? '+' : '') + x.toFixed(1);
+  $('#secTbl').innerHTML = '<thead><tr><th>Ngành</th><th>Trạng thái</th><th>Hôm nay</th><th>GT (tỷ)</th><th>Dòng tiền</th><th>1 tuần</th><th>1 tháng</th><th>RS 20p</th><th>Trên MA20</th><th>Tăng/Giảm</th><th>NN ròng (tỷ)</th><th style="text-align:left">Mã dẫn dắt</th></tr></thead><tbody>' +
+    r.sectors.map(x => `<tr data-sec="${esc(x.code)}"><td>${esc(x.name)}</td><td><span class="qd ${x.quad || ''}">${esc(x.quadLabel)}</span></td>
+      <td class="${sg(x.pct)}">${pc(x.pct)}</td><td>${B(x.val) || '0'}</td>
+      <td class="${x.flow >= 1.5 ? 'up' : x.flow != null && x.flow < 0.7 ? 'dn' : ''}">${x.flow == null ? '—' : '×' + x.flow.toFixed(1)}</td>
+      <td class="${sg(x.chg5)}">${pc(x.chg5)}</td><td class="${sg(x.chg20)}">${pc(x.chg20)}</td><td class="${sg(x.rs20)}">${nb(x.rs20)}</td>
+      <td>${x.above20 == null ? '—' : x.above20.toFixed(0) + '%'}</td><td><span class="up">${x.up}</span>/<span class="dn">${x.dn}</span></td>
+      <td class="${sg(x.fnet)}">${x.fnet ? (x.fnet > 0 ? '+' : '') + B(x.fnet) : '0'}</td>
+      <td style="text-align:left;white-space:normal">${x.leaders.map(l => `<span class="lc ${sg(l.pct)}" data-s="${esc(l.s)}">${esc(l.s)} ${pc(l.pct)}</span>`).join('')}</td></tr>`).join('') + '</tbody>';
+  drawRRG();
+}
+const rrgRO = new ResizeObserver(() => drawRRG()); rrgRO.observe($('#rrgFig'));
+function drawRRG() {
+  const svg = $('#rrgSvg'); if (!SEC || !svg.clientWidth) return;
+  const W = svg.clientWidth, H = svg.clientHeight, P = 34, pts = SEC.sectors.filter(x => x.rs20 != null && x.rs5 != null);
+  if (!pts.length) { svg.innerHTML = ''; return; }
+  const mx = Math.max(2, ...pts.map(x => Math.abs(x.rs20))) * 1.15, my = Math.max(1, ...pts.map(x => Math.abs(x.rs5))) * 1.2;
+  const X = v => W / 2 + v / mx * (W / 2 - P), Y = v => H / 2 - v / my * (H / 2 - P);
+  const small = W < 520;
+  const q = (x, y, w, h, c, t, ax, ay) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}" opacity=".07"/><text x="${ax}" y="${ay}" fill="${c}" font-size="12" font-weight="700" text-anchor="${ax > W / 2 ? 'end' : 'start'}">${t}</text>`;
+  let g = q(W / 2, 0, W / 2, H / 2, QC.lead, 'DẪN DẮT', W - 8, 16) + q(0, 0, W / 2, H / 2, QC.improve, 'ĐANG MẠNH LÊN', 8, 16) + q(W / 2, H / 2, W / 2, H / 2, QC.weak, 'ĐANG SUY YẾU', W - 8, H - 8) + q(0, H / 2, W / 2, H / 2, QC.lag, 'TỤT HẬU', 8, H - 8);
+  g += `<line x1="0" x2="${W}" y1="${H / 2}" y2="${H / 2}" stroke="#2b3746"/><line y1="0" y2="${H}" x1="${W / 2}" x2="${W / 2}" stroke="#2b3746"/>`;
+  g += `<text x="${W - 8}" y="${H / 2 - 6}" fill="#8592a3" font-size="11" text-anchor="end">mạnh hơn VN-Index (20 phiên) →</text><text x="${W / 2 + 6}" y="${P - 6}" fill="#8592a3" font-size="11">↑ động lượng 5 phiên</text>`;
+  const placed = [];
+  for (const x of pts.slice().sort((a, b) => b.val - a.val)) {
+    const cx = X(x.rs20), cy = Y(x.rs5), r = Math.max(5, Math.min(18, 4 + Math.sqrt(x.val / 1e9) / 3));
+    g += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}" fill="${QC[x.quad]}" fill-opacity=".55" stroke="${QC[x.quad]}" data-sec="${esc(x.code)}" style="cursor:pointer"><title>${esc(x.name)}: RS20 ${x.rs20.toFixed(1)}, RS5 ${x.rs5.toFixed(1)}</title></circle>`;
+    let ly = cy + 4, lx = cx + r + 4, anchor = 'start';
+    if (lx > W - 90) { lx = cx - r - 4; anchor = 'end'; }
+    while (placed.some(p => Math.abs(p[0] - lx) < 80 && Math.abs(p[1] - ly) < 13)) ly += 13;
+    placed.push([lx, ly]);
+    const nm = small ? x.name.split(/[ ,&]/)[0] : x.name;
+    g += `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" fill="#e7edf4" font-size="${small ? 10 : 12}" text-anchor="${anchor}" style="paint-order:stroke;stroke:#0e131a;stroke-width:3px">${esc(nm)}</text>`;
+  }
+  svg.innerHTML = g;
+}
+function gotoSector(code) { S.sec = code; $('#secSel').value = code; setEx('ALL'); setView('board'); }
+$('#secTbl').addEventListener('click', e => { const l = e.target.closest('[data-s]'); if (l) return openDetail(l.dataset.s); const tr = e.target.closest('tr[data-sec]'); if (tr) gotoSector(tr.dataset.sec); });
+$('#rrgSvg').addEventListener('click', e => { const c = e.target.closest('[data-sec]'); if (c) gotoSector(c.dataset.sec); });
+$('#secSel').addEventListener('change', e => { S.sec = e.target.value; renderBoard(); renderBreadth(); });
+/* ---- tin tức ---- */
+let NEWS = null;
+const ago = t => { const m = (Date.now() - t) / 60000; return !t ? '' : m < 60 ? Math.max(1, Math.round(m)) + ' phút trước' : m < 1440 ? Math.round(m / 60) + ' giờ trước' : new Date(t).toLocaleDateString('vi-VN'); };
+const newsLi = n => `<li><time>${esc(ago(n.t))}<br><span class="src">${esc(n.src)}</span></time><div><a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title)}</a>${n.syms && n.syms.length ? '<div>' + n.syms.map(x => `<span class="lc" data-s="${esc(x)}">${esc(x)}</span>`).join('') + '</div>' : ''}</div></li>`;
+async function loadNews() {
+  if (NEWS) renderNews();
+  try { const r = await fetch('/api/news').then(r => r.json()); if (r.error) throw new Error(r.error); NEWS = r; renderNews(); }
+  catch (e) { if (!NEWS) $('#newsList').innerHTML = '<li class="mut">Không tải được tin: ' + esc(e.message) + '</li>'; }
+}
+async function renderNews() {
+  const q = fold($('#newsQ').value.trim());
+  let items = NEWS ? NEWS.items : [];
+  if (q) items = items.filter(n => fold(n.title + ' ' + n.desc).includes(q) || (n.syms || []).some(x => fold(x) === q));
+  const sym = $('#newsQ').value.trim().toUpperCase();
+  if (S.map.has(sym)) {
+    try { const r = await fetch('/api/news?symbol=' + encodeURIComponent(sym)).then(r => r.json()); const seen = new Set(items.map(x => x.title)); items = [...items, ...(r.items || []).filter(x => !seen.has(x.title))].sort((a, b) => b.t - a.t); } catch {}
+  }
+  $('#newsList').innerHTML = items.length ? items.slice(0, 120).map(newsLi).join('') : '<li class="mut">Không có tin phù hợp.</li>';
+  $('#newsCnt').textContent = `${items.length} tin`;
+  if (NEWS) $('#newsMsg').textContent = '· cập nhật ' + new Date(NEWS.t).toLocaleTimeString('vi-VN');
+}
+let nq; $('#newsQ').addEventListener('input', () => { clearTimeout(nq); nq = setTimeout(renderNews, 250); });
+$('#newsList').addEventListener('click', e => { const l = e.target.closest('[data-s]'); if (l) openDetail(l.dataset.s); });
+setInterval(() => { if (S.view === 'news') loadNews(); }, 5 * 60e3);
+async function loadStockNews(sym) {
+  const box = $('#dNews');
+  try {
+    const r = await fetch('/api/news?symbol=' + encodeURIComponent(sym)).then(r => r.json());
+    if (sym !== D.sym) return;
+    box.innerHTML = '<h3>Tin tức liên quan</h3>' + (r.items && r.items.length ? `<ul class="nl">${r.items.slice(0, 8).map(newsLi).join('')}</ul>` : '<span class="mut">Chưa thấy tin nào gắn với mã này.</span>');
+  } catch (e) { if (sym === D.sym) box.innerHTML = '<h3>Tin tức liên quan</h3><span class="mut">Không tải được tin.</span>'; }
+}
+$('#dNews').addEventListener('click', e => { const l = e.target.closest('.lc[data-s]'); if (l && l.dataset.s !== D.sym) openDetail(l.dataset.s); });
+/* ---- tra cứu trong bộ lọc ---- */
+$('#scFind').addEventListener('submit', async e => {
+  e.preventDefault();
+  const sym = $('#scQ').value.trim().toUpperCase(); if (!sym) { S.picked = null; S.scanQ = ''; renderScan(); return; }
+  const inScan = S.scan && S.scan.rows.find(r => r.s === sym);
+  if (inScan) { S.picked = inScan; renderScan(); return; }
+  $('#scMsg').textContent = `Đang đánh giá ${sym}…`;
+  try { const r = await fetch('/api/analyze?symbol=' + encodeURIComponent(sym)).then(r => r.json()); if (r.error) throw new Error(r.error); S.picked = r; renderScan(); }
+  catch (err) { $('#scMsg').textContent = err.message; }
+});
+$('#scQ').addEventListener('input', e => { S.scanQ = e.target.value.trim(); if (!S.scanQ) S.picked = null; if (S.scan) renderScan(); });
 /* ---- sự kiện ---- */
-const VIEWS = ['board', 'market', 'trend', 'scan'];
+const VIEWS = ['board', 'market', 'sector', 'trend', 'scan', 'news'];
 function setView(v) {
   S.view = v;
   $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
   $$('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
-  $('#mainbar').style.display = v === 'scan' || v === 'trend' ? 'none' : '';
+  $('#mainbar').style.display = v === 'board' || v === 'market' ? '' : 'none';
   $('#breadth').style.display = v === 'board' ? '' : 'none';
-  $('#q').style.display = $('#book').parentElement.style.display = $('#cnt').style.display = v === 'board' ? '' : 'none';
+  $('#q').style.display = $('#secSel').style.display = $('#book').parentElement.style.display = $('#cnt').style.display = v === 'board' ? '' : 'none';
   if (v === 'market') renderMarket();
   if (v === 'scan') renderScan();
   if (v === 'trend') loadTrend();
+  if (v === 'sector') loadSectors();
+  if (v === 'news') loadNews();
   if (location.hash.slice(1) !== v) history.replaceState(null, '', '#' + v);
 }
 function setEx(ex) {
