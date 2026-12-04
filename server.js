@@ -762,9 +762,24 @@ const json = (res, obj, code = 200) => {
 };
 const cleanSym = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
 
+// Mật khẩu tuỳ chọn: đặt biến môi trường SITE_PASSWORD trên Render (tên đăng nhập gõ gì cũng được)
+const crypto = require('crypto');
+function authOK(req) {
+  const pw = process.env.SITE_PASSWORD; if (!pw) return true;
+  const h = req.headers.authorization || '';
+  if (!h.startsWith('Basic ')) return false;
+  const given = Buffer.from(h.slice(6), 'base64').toString().split(':').slice(1).join(':');
+  const a = crypto.createHash('sha256').update(given).digest(), b = crypto.createHash('sha256').update(pw).digest();
+  return crypto.timingSafeEqual(a, b);
+}
+
 async function handle(req, res) {
   const u = new URL(req.url, 'http://localhost');
   const p = u.pathname, q = u.searchParams;
+  if (p !== '/api/health' && !authOK(req)) {
+    res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="Song", charset="UTF-8"', 'Content-Type': 'text/plain; charset=utf-8' });
+    return res.end('Cần mật khẩu để vào Sóng');
+  }
   try {
     if (p === '/api/stream') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
@@ -840,6 +855,12 @@ if (require.main === module) {
   if (maj < 18) { console.error('Cần Node.js 18 trở lên (máy đang có ' + process.version + '). Tải tại https://nodejs.org'); process.exit(1); }
   http.createServer(handle).listen(PORT, () => {
     console.log(`\n  Sóng đang chạy →  http://localhost:${PORT}\n  (Nhấn Ctrl+C để dừng)\n`);
+    // Giữ web thức trong giờ giao dịch (gói miễn phí của Render ngủ sau 15 phút không có truy cập)
+    const self = process.env.RENDER_EXTERNAL_URL;
+    if (self && process.env.KEEPALIVE !== 'off') setInterval(() => {
+      const d = vnNow(), wd = d.getUTCDay(), m = d.getUTCHours() * 60 + d.getUTCMinutes();
+      if (wd && wd !== 6 && m >= 510 && m <= 920) fetch(self + '/api/health').catch(() => {});
+    }, 10 * 60e3);
     getBoard().then(b => {
       log(`Bảng giá sẵn sàng: ${b.stocks.length} mã, nguồn ${b.src}`);
       // chạy sẵn kiểm định để thẻ "Theo xu hướng chung" và chatbot có số liệu

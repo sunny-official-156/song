@@ -64,6 +64,7 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid 
 </style>
 <nav class="tabs" id="tabs">
   <button data-v="board" class="on">Bảng giá</button>
+  <button data-v="port">Danh mục của tôi</button>
   <button data-v="market">Toàn cảnh thị trường</button>
   <button data-v="sector">Ngành &amp; dòng tiền</button>
   <button data-v="trend">Xu hướng &amp; chiến lược</button>
@@ -123,6 +124,65 @@ h2{font-size:16px;margin:18px 0 10px;font-weight:700}
 .ex-tbl th{color:var(--mut);font-weight:600;font-size:12px}.ex-tbl td:first-child,.ex-tbl th:first-child{text-align:left;font-weight:700}
 .scroll{overflow-x:auto}
 </style>
+
+<style>
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:10px;margin:14px 0}
+.tile{background:var(--pn);border:1px solid var(--ln);border-radius:10px;padding:12px 14px}
+.tile small{color:var(--mut);font-size:12px;display:block}.tile b{font-size:clamp(18px,2.4vw,24px);display:block;margin-top:2px;white-space:nowrap}
+.tile span{font-size:12px}
+.pfadd{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.pfadd input{background:var(--bg);border:1px solid var(--ln);border-radius:8px;padding:9px 10px;font-size:16px;min-height:42px;width:120px}
+.pfadd input#pfS{width:100px;text-transform:uppercase}.pfadd input#pfD{width:160px}
+.warn{display:inline-block;font-size:11px;padding:2px 7px;border-radius:999px;margin:1px 2px;white-space:nowrap;background:rgba(255,79,95,.18);color:var(--dn)}
+.warn.y{background:rgba(243,200,69,.18);color:var(--rf)}.warn.g{background:rgba(30,212,124,.15);color:var(--up)}
+.del{background:none;border:1px solid var(--ln);border-radius:6px;color:var(--mut);cursor:pointer;padding:4px 8px;min-height:30px}
+.del:hover{color:var(--dn);border-color:var(--dn)}
+.wbar{display:grid;grid-template-columns:minmax(0,150px) minmax(0,1fr) 52px;gap:8px;align-items:center;font-size:13px;margin:6px 0}
+.wbar div{height:10px;background:var(--pn2);border-radius:5px;overflow:hidden}.wbar i{display:block;height:100%;background:var(--acc)}
+#alForm{flex-wrap:nowrap}#alForm input,#alForm select{flex:1 1 0;width:auto!important;min-width:0}
+@media(max-width:600px){.status #stxt{display:none}}
+#toasts{position:fixed;top:70px;right:14px;z-index:95;display:flex;flex-direction:column;gap:8px;width:min(340px,calc(100vw - 28px))}
+.toast{background:#13233a;border:1px solid var(--acc);border-radius:10px;padding:10px 14px;box-shadow:0 10px 30px rgba(0,0,0,.5);animation:slide .25s ease-out;cursor:pointer}
+.toast b{display:block}.toast.dn{border-color:var(--dn);background:#2a1418}.toast.up{border-color:var(--up);background:#0f2a1c}
+textarea{width:100%;min-height:90px;background:var(--bg);border:1px solid var(--ln);border-radius:8px;color:var(--ink);padding:10px;font:13px/1.4 ui-monospace,monospace}
+</style>
+<section id="v-port" class="view">
+  <div class="wrap">
+    <h2>Danh mục của tôi <span class="mut" style="font-weight:400" id="pfMsg"></span></h2>
+    <div class="tiles" id="pfTiles"></div>
+    <div class="card">
+      <h3>Thêm mã vào danh mục</h3>
+      <form class="pfadd" id="pfForm">
+        <input id="pfS" placeholder="Mã" maxlength="10" autocomplete="off" required>
+        <input id="pfQ" type="number" min="1" step="1" placeholder="Số lượng" required>
+        <input id="pfP" type="number" min="0" step="0.01" placeholder="Giá vốn (nghìn đ)" required>
+        <input id="pfD" type="date" title="Ngày mua (để tính T+2)">
+        <button class="btn" type="submit">Thêm</button>
+        <span class="mut" style="font-size:12px">Mua thêm cùng mã sẽ tự tính lại giá vốn bình quân.</span>
+      </form>
+    </div>
+    <div class="card scroll" style="margin-top:12px"><table class="st-tbl" id="pfTbl"></table></div>
+    <div class="tops" style="margin-top:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr))">
+      <div class="card"><h3>Tỷ trọng theo ngành</h3><div id="pfSec"><span class="mut">Chưa có mã nào.</span></div></div>
+      <div class="card"><h3>Cảnh báo giá <button class="del" id="notifBtn" style="float:right">Bật thông báo trình duyệt</button></h3>
+        <form class="pfadd" id="alForm" style="margin-bottom:8px">
+          <input id="alS" placeholder="Mã" maxlength="10" autocomplete="off" required style="width:90px;text-transform:uppercase">
+          <select id="alT"><option value="up">Giá ≥</option><option value="down">Giá ≤</option><option value="pup">Tăng ≥ %</option><option value="pdn">Giảm ≥ %</option></select>
+          <input id="alV" type="number" step="0.01" placeholder="Mức" required style="width:100px">
+          <button class="btn" type="submit">Đặt</button>
+        </form>
+        <ul class="nl" id="alList"></ul>
+        <div class="note">Cảnh báo chạy khi trang web đang mở (trên máy tính hoặc điện thoại). Ngoài ra web tự cảnh báo khi mã trong danh mục thủng điểm cắt lỗ.</div>
+      </div>
+    </div>
+    <details class="card" style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">Sao lưu / chuyển danh mục sang máy khác</summary>
+      <p class="mut" style="font-size:13px">Danh mục và cảnh báo lưu ngay trên trình duyệt này. Muốn dùng trên máy khác: bấm Sao chép, gửi đoạn mã sang máy kia, dán vào ô dưới rồi bấm Nhập.</p>
+      <textarea id="pfJson" spellcheck="false"></textarea>
+      <div class="pfadd" style="margin-top:8px"><button class="btn" type="button" id="pfCopy">Sao chép</button><button class="btn" type="button" id="pfImport" style="background:var(--pn2);color:var(--ink);border:1px solid var(--ln)">Nhập</button><span class="mut" id="pfJmsg"></span></div>
+    </details>
+    <div class="note">Lãi/lỗ chưa trừ phí giao dịch và thuế. Điểm cắt lỗ tham khảo = giá − 2×ATR. Chỉ để theo dõi, không phải khuyến nghị đầu tư.</div>
+  </div>
+</section>
 <section id="v-market" class="view">
   <div class="wrap">
     <h2>Độ rộng thị trường theo sàn</h2>
@@ -296,6 +356,7 @@ h2{font-size:16px;margin:18px 0 10px;font-weight:700}
 .kv3{grid-template-columns:repeat(3,minmax(0,1fr) auto);column-gap:18px}@media(max-width:600px){.kv3{grid-template-columns:1fr auto}}
 .note{font-size:12px;color:var(--mut);margin-top:8px}
 </style>
+<div id="toasts" aria-live="polite"></div>
 <div id="scrim" hidden></div>
 <aside id="dw" hidden aria-label="Chi tiết mã">
   <div class="dh">
@@ -324,6 +385,11 @@ h2{font-size:16px;margin:18px 0 10px;font-weight:700}
       <div class="card"><h3>Khối ngoại</h3><div class="kv" id="dFor"></div></div>
       <div class="card"><h3>Chỉ số cơ bản <span class="mut" style="font-weight:400">· VNDirect</span></h3><div class="kv" id="dRat"><span>Đang tải…</span><span></span></div></div>
       <div class="card"><h3>Xem thêm ở nguồn khác</h3><div class="links" id="dLinks"></div></div>
+      <div class="card" id="dPf"><h3>Danh mục & cảnh báo</h3>
+        <form class="pfadd" id="dPfForm"><input id="dPfQ" type="number" min="1" step="1" placeholder="Số lượng" required style="width:100px"><input id="dPfP" type="number" min="0" step="0.01" placeholder="Giá vốn" required style="width:100px"><button class="btn" type="submit">Thêm vào danh mục</button></form>
+        <form class="pfadd" id="dAlForm" style="margin-top:8px"><select id="dAlT"><option value="up">Giá ≥</option><option value="down">Giá ≤</option><option value="pup">Tăng ≥ %</option><option value="pdn">Giảm ≥ %</option></select><input id="dAlV" type="number" step="0.01" placeholder="Mức" required style="width:90px"><button class="btn" type="submit">Đặt cảnh báo</button></form>
+        <div id="dPfMsg" class="note"></div>
+      </div>
       <button class="btn" id="dAsk" style="width:100%">Hỏi Sóng về mã này</button>
     </div>
   </div>
@@ -538,6 +604,7 @@ function onBoard(b) {
   if (first || prev.size !== S.map.size) renderBoard(); else patchBoard(prev);
   renderMarket();
   if (D.sym) liveDetail();
+  if (typeof checkAlerts === 'function') { checkAlerts(); pfStopCheck(); if (S.view === 'port') renderPF(); }
 }
 function connect() {
   if (location.protocol === 'file:') {
@@ -575,7 +642,8 @@ function openDetail(sym) {
   $('#dRat').innerHTML = '<span>Đang tải…</span><span></span>';
   $('#dTech').innerHTML = '<h3>Phân tích kỹ thuật (nến ngày)</h3><span class="mut">Đang tính…</span>';
   $('#dTrend').innerHTML = isIdx(sym) ? '' : '<h3>Theo xu hướng chung</h3><span class="mut">Đang so sánh với VN-Index…</span>';
-  $('#dAsk').hidden = isIdx(sym);
+  $('#dAsk').hidden = isIdx(sym); $('#dPf').hidden = isIdx(sym);
+  { const s0 = S.map.get(sym), h0 = PF.list.find(x => x.s === sym); $('#dPfP').value = s0 ? (s0.last || s0.ref).toFixed(2) : ''; $('#dPfQ').value = ''; $('#dAlV').value = ''; $('#dPfMsg').textContent = h0 ? `Đang nắm giữ ${VN(h0.q)} cổ phiếu, giá vốn ${h0.p.toFixed(2)}` : ''; }
   $('#dNews').innerHTML = isIdx(sym) ? '' : '<h3>Tin tức liên quan</h3><span class="mut">Đang tải…</span>';
   liveDetail(); loadChart(); loadRatios(sym); loadTech(sym); if (!isIdx(sym)) { loadStockStat(sym); loadStockNews(sym); }
   clearInterval(D.timer);
@@ -972,7 +1040,7 @@ function drawRRG() {
     if (lx > W - 90) { lx = cx - r - 4; anchor = 'end'; }
     while (placed.some(p => Math.abs(p[0] - lx) < 80 && Math.abs(p[1] - ly) < 13)) ly += 13;
     placed.push([lx, ly]);
-    const nm = small ? x.name.split(/[ ,&]/)[0] : x.name;
+    const nm = small ? x.name.split(/\s+/).filter(w => w !== '&').slice(0, 2).join(' ') : x.name;
     g += `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" fill="#e7edf4" font-size="${small ? 10 : 12}" text-anchor="${anchor}" style="paint-order:stroke;stroke:#0e131a;stroke-width:3px">${esc(nm)}</text>`;
   }
   svg.innerHTML = g;
@@ -1053,8 +1121,155 @@ $('#scFind').addEventListener('submit', async e => {
   catch (err) { $('#scMsg').textContent = err.message; }
 });
 $('#scQ').addEventListener('input', e => { S.scanQ = e.target.value.trim(); if (!S.scanQ) S.picked = null; if (S.scan) renderScan(); });
+
+/* ---- danh mục ---- */
+const PF = { list: store.get('port', []), meta: {}, warned: {} };
+const pfSave = () => store.set('port', PF.list);
+const today = () => { const d = new Date(Date.now() + 7 * 3600e3); return d.toISOString().slice(0, 10); };
+function bizDays(a, b) { let n = 0; const d = new Date(a + 'T00:00:00Z'), e = new Date(b + 'T00:00:00Z'); while (d < e) { d.setUTCDate(d.getUTCDate() + 1); const w = d.getUTCDay(); if (w && w !== 6) n++; } return n; }
+const VN = x => Math.round(x).toLocaleString('vi-VN');
+function pfAdd(sym, q, p, d) {
+  sym = sym.trim().toUpperCase(); q = +q; p = +p;
+  if (!S.map.has(sym)) return `Không tìm thấy mã ${sym}`;
+  if (!(q > 0) || !(p > 0)) return 'Số lượng và giá vốn phải lớn hơn 0';
+  const ex = PF.list.find(x => x.s === sym);
+  if (ex) { ex.p = (ex.p * ex.q + p * q) / (ex.q + q); ex.q += q; ex.d = d || today(); }
+  else PF.list.push({ s: sym, q, p, d: d || today() });
+  pfSave(); pfLoadMeta(sym); renderPF(); return `Đã thêm ${VN(q)} ${sym} giá ${p.toFixed(2)}`;
+}
+async function pfLoadMeta(only) {
+  const syms = only ? [only] : PF.list.map(x => x.s);
+  await Promise.all(syms.map(async sym => {
+    const m = PF.meta[sym]; if (!only && m && Date.now() - m.t < 5 * 60e3) return;
+    try {
+      const [a, st] = await Promise.all([fetch('/api/analyze?symbol=' + sym).then(r => r.json()), fetch('/api/stockstat?symbol=' + sym).then(r => r.json())]);
+      PF.meta[sym] = { a: a.error ? null : a, st: st.error ? null : st, t: Date.now() };
+    } catch {}
+  }));
+  if (S.view === 'port') renderPF();
+}
+function renderPF() {
+  const rows = PF.list.map(h => {
+    const s = S.map.get(h.s), px = s ? (s.last || s.ref) : h.p, m = PF.meta[h.s] || {};
+    const cost = h.q * h.p * 1000, val = h.q * px * 1000, pl = val - cost, day = s && s.last ? h.q * (s.last - s.ref) * 1000 : 0;
+    return { h, s, px, m, cost, val, pl, plp: cost ? pl / cost * 100 : 0, day };
+  });
+  const T = rows.reduce((a, r) => ({ cost: a.cost + r.cost, val: a.val + r.val, day: a.day + r.day }), { cost: 0, val: 0, day: 0 });
+  const ix = S.indices.find(x => x.code === '10');
+  const dayPct = T.val - T.day ? T.day / (T.val - T.day) * 100 : 0;
+  $('#pfTiles').innerHTML = [
+    ['Tổng vốn', VN(T.cost) + ' đ', ''],
+    ['Giá trị hiện tại', VN(T.val) + ' đ', ''],
+    ['Lãi / lỗ', (T.val - T.cost >= 0 ? '+' : '') + VN(T.val - T.cost) + ' đ', sg(T.val - T.cost), T.cost ? pc((T.val - T.cost) / T.cost * 100) : ''],
+    ['Hôm nay', (T.day >= 0 ? '+' : '') + VN(T.day) + ' đ', sg(T.day), pc(dayPct)],
+    ['So với VN-Index hôm nay', ix ? pc(dayPct - ix.pct) : '—', ix ? sg(dayPct - ix.pct) : '', ix ? 'VN-Index ' + pc(ix.pct) : ''],
+  ].map(([k, v, c, sub]) => `<div class="tile"><small>${k}</small><b class="${c}">${v}</b>${sub ? `<span class="${c}">${sub}</span>` : ''}</div>`).join('');
+  $('#pfMsg').textContent = PF.list.length ? `· ${PF.list.length} mã` : '';
+  $('#pfTbl').innerHTML = PF.list.length ? '<thead><tr><th>Mã</th><th>KL</th><th>Giá vốn</th><th>Giá</th><th>Hôm nay</th><th>Giá trị</th><th>Lãi/lỗ</th><th>Tỷ trọng</th><th>Cắt lỗ</th><th style="text-align:left">Đánh giá & lưu ý</th><th></th></tr></thead><tbody>' +
+    rows.map(r => {
+      const st = r.m.st, a = r.m.a, w = [];
+      if (st && st.stop && r.px < st.stop) w.push('<span class="warn">Thủng cắt lỗ</span>');
+      if (r.plp <= -7) w.push('<span class="warn">Lỗ trên 7%</span>');
+      if (r.plp >= 15) w.push('<span class="warn g">Lãi trên 15%: cân nhắc chốt bớt</span>');
+      if (bizDays(r.h.d, today()) < 2) w.push('<span class="warn y">Chưa về T+2</span>');
+      if (st && st.tone < 0) w.push(`<span class="warn">${esc(st.action.split(':')[0])}</span>`);
+      return `<tr data-s="${esc(r.h.s)}" style="cursor:pointer"><td><b class="${r.s ? cl(r.s, r.s.last) : ''}">${esc(r.h.s)}</b></td><td>${VN(r.h.q)}</td><td>${r.h.p.toFixed(2)}</td>
+        <td class="${r.s ? cl(r.s, r.s.last) : ''}">${P(r.px)}</td><td class="${r.s ? sg(r.s.pct) : ''}">${r.s && r.s.last ? pc(r.s.pct) : '—'}</td>
+        <td>${VN(r.val)}</td><td class="${sg(r.pl)}">${r.pl >= 0 ? '+' : ''}${VN(r.pl)}<small>${pc(r.plp)}</small></td>
+        <td>${T.val ? (r.val / T.val * 100).toFixed(1) + '%' : '—'}</td><td>${st && st.stop ? st.stop.toFixed(2) : '—'}</td>
+        <td style="text-align:left;white-space:normal;font-weight:400">${a ? `<span class="vd ${a.score >= 2 ? 'up' : a.score <= -2 ? 'dn' : 'rf'}">${esc(a.verdict)}</span> ` : '<span class="mut">đang tải…</span> '}${w.join('')}</td>
+        <td><button class="del" data-del="${esc(r.h.s)}" title="Xoá khỏi danh mục">Xoá</button></td></tr>`;
+    }).join('') + '</tbody>' : '<tbody><tr><td class="mut">Chưa có mã nào. Nhập mã, số lượng, giá vốn ở trên hoặc bấm vào một mã bất kỳ rồi chọn “Thêm vào danh mục”.</td></tr></tbody>';
+  // tỷ trọng ngành
+  const by = {};
+  for (const r of rows) { const k = r.s && r.s.sec && S.secNames ? S.secNames[r.s.sec] || 'Khác' : 'Khác'; by[k] = (by[k] || 0) + r.val; }
+  const ent = Object.entries(by).sort((a, b) => b[1] - a[1]);
+  $('#pfSec').innerHTML = ent.length && T.val ? ent.map(([k, v]) => `<div class="wbar"><span>${esc(k)}</span><div><i style="width:${(v / T.val * 100).toFixed(1)}%;${v / T.val > 0.4 ? 'background:var(--rf)' : ''}"></i></div><b>${(v / T.val * 100).toFixed(0)}%</b></div>`).join('') +
+    (ent[0][1] / T.val > 0.4 ? `<div class="note" style="color:var(--rf)">Hơn 40% vốn nằm trong ngành ${esc(ent[0][0])}: rủi ro tập trung cao.</div>` : '') : '<span class="mut">Chưa có mã nào.</span>';
+  $('#pfJson').value = JSON.stringify({ port: PF.list, alerts: AL.list });
+}
+function pfStopCheck() {
+  for (const h of PF.list) {
+    const s = S.map.get(h.s), m = PF.meta[h.s], k = h.s + today();
+    if (!s || !(s.last > 0) || !m || !m.st || !m.st.stop || PF.warned[k]) continue;
+    if (s.last < m.st.stop) { PF.warned[k] = 1; notify(`${h.s} thủng điểm cắt lỗ`, `Giá ${P(s.last)} < cắt lỗ ${m.st.stop.toFixed(2)}`, 'dn', h.s); }
+  }
+}
+$('#pfForm').addEventListener('submit', e => {
+  e.preventDefault(); const msg = pfAdd($('#pfS').value, $('#pfQ').value, $('#pfP').value, $('#pfD').value);
+  $('#pfMsg').textContent = '· ' + msg; if (msg.startsWith('Đã')) e.target.reset();
+});
+$('#pfS').addEventListener('change', e => { const s = S.map.get(e.target.value.trim().toUpperCase()); if (s && !$('#pfP').value) $('#pfP').value = (s.last || s.ref).toFixed(2); });
+$('#pfTbl').addEventListener('click', e => {
+  const d = e.target.closest('[data-del]');
+  if (d) { if (d.dataset.c) { PF.list = PF.list.filter(x => x.s !== d.dataset.del); pfSave(); renderPF(); } else { d.dataset.c = 1; d.textContent = 'Chắc chưa?'; setTimeout(() => { if (d.isConnected) { delete d.dataset.c; d.textContent = 'Xoá'; } }, 3000); } return; }
+  const tr = e.target.closest('tr[data-s]'); if (tr) openDetail(tr.dataset.s);
+});
+$('#pfCopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#pfJson').value); $('#pfJmsg').textContent = 'Đã sao chép'; } catch { $('#pfJson').select(); $('#pfJmsg').textContent = 'Hãy bấm Ctrl+C để sao chép'; } });
+$('#pfImport').addEventListener('click', () => {
+  try {
+    const j = JSON.parse($('#pfJson').value);
+    if (!Array.isArray(j.port)) throw 0;
+    PF.list = j.port.filter(x => x && typeof x.s === 'string' && x.q > 0 && x.p > 0).map(x => ({ s: x.s.toUpperCase().slice(0, 10), q: +x.q, p: +x.p, d: String(x.d || today()).slice(0, 10) }));
+    if (Array.isArray(j.alerts)) AL.list = j.alerts.filter(a => a && typeof a.s === 'string' && ALT[a.t] && isFinite(a.v));
+    pfSave(); alSave(); renderPF(); renderAlerts(); pfLoadMeta(); $('#pfJmsg').textContent = `Đã nhập ${PF.list.length} mã`;
+  } catch { $('#pfJmsg').textContent = 'Đoạn mã không hợp lệ'; }
+});
+/* ---- cảnh báo giá ---- */
+const ALT = { up: 'Giá ≥', down: 'Giá ≤', pup: 'Tăng ≥', pdn: 'Giảm ≥' };
+const AL = { list: store.get('alerts', []) };
+const alSave = () => store.set('alerts', AL.list);
+const alTxt = a => `${a.s} ${ALT[a.t]} ${a.t === 'pup' || a.t === 'pdn' ? a.v + '%' : (+a.v).toFixed(2)}`;
+function alAdd(sym, t, v) {
+  sym = sym.trim().toUpperCase(); v = +v;
+  if (!S.map.has(sym)) return `Không tìm thấy mã ${sym}`;
+  if (!isFinite(v) || v <= 0) return 'Mức cảnh báo không hợp lệ';
+  AL.list.push({ id: Date.now() + Math.random(), s: sym, t, v, on: true }); alSave(); renderAlerts(); setTimeout(checkAlerts, 50);
+  return 'Đã đặt cảnh báo ' + alTxt(AL.list[AL.list.length - 1]);
+}
+function renderAlerts() {
+  $('#alList').innerHTML = AL.list.length ? AL.list.map(a => `<li style="grid-template-columns:minmax(0,1fr) auto"><div><b class="sy" data-s="${esc(a.s)}" style="cursor:pointer">${esc(alTxt(a))}</b><br><span class="src">${a.on ? 'Đang theo dõi' : `Đã kích hoạt lúc ${new Date(a.hit).toLocaleString('vi-VN')} (giá ${P(a.px)})`}</span></div><div>${a.on ? '' : `<button class="del" data-re="${a.id}">Bật lại</button> `}<button class="del" data-rm="${a.id}">Xoá</button></div></li>`).join('') : '<li class="mut">Chưa có cảnh báo nào.</li>';
+  const nb = $('#notifBtn');
+  if (!('Notification' in window)) nb.hidden = true; else if (Notification.permission === 'granted') { nb.textContent = 'Thông báo: đã bật'; nb.disabled = true; }
+}
+let actx = null;
+function beep(up) {
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = actx.createOscillator(), g = actx.createGain(); o.connect(g); g.connect(actx.destination);
+    o.frequency.value = up ? 880 : 440; g.gain.setValueAtTime(0.15, actx.currentTime); g.gain.exponentialRampToValueAtTime(0.001, actx.currentTime + 0.6);
+    o.start(); o.stop(actx.currentTime + 0.6);
+  } catch {}
+}
+function notify(title, body, tone, sym) {
+  const t = document.createElement('div'); t.className = 'toast ' + (tone || ''); t.innerHTML = `<b>${esc(title)}</b>${esc(body)}`;
+  t.addEventListener('click', () => { t.remove(); if (sym) openDetail(sym); });
+  $('#toasts').prepend(t); setTimeout(() => t.remove(), innerWidth < 600 ? 10000 : 20000);
+  beep(tone === 'up');
+  try { if ('Notification' in window && Notification.permission === 'granted') new Notification('Sóng: ' + title, { body }); } catch {}
+}
+function checkAlerts() {
+  let ch = false;
+  for (const a of AL.list) {
+    if (!a.on) continue; const s = S.map.get(a.s); if (!s || !(s.last > 0)) continue;
+    const hit = a.t === 'up' ? s.last >= a.v : a.t === 'down' ? s.last <= a.v : a.t === 'pup' ? s.pct >= a.v : s.pct <= -a.v;
+    if (hit) { a.on = false; a.hit = Date.now(); a.px = s.last; ch = true; notify(`Cảnh báo: ${alTxt(a)}`, `${a.s} đang ở ${P(s.last)} (${pc(s.pct)})`, a.t === 'up' || a.t === 'pup' ? 'up' : 'dn', a.s); }
+  }
+  if (ch) { alSave(); renderAlerts(); }
+}
+$('#alForm').addEventListener('submit', e => { e.preventDefault(); const m = alAdd($('#alS').value, $('#alT').value, $('#alV').value); $('#pfMsg').textContent = '· ' + m; if (m.startsWith('Đã')) e.target.reset(); });
+$('#alList').addEventListener('click', e => {
+  const rm = e.target.closest('[data-rm]'), re = e.target.closest('[data-re]'), sy = e.target.closest('[data-s]');
+  if (rm) { AL.list = AL.list.filter(a => String(a.id) !== rm.dataset.rm); alSave(); renderAlerts(); }
+  else if (re) { const a = AL.list.find(a => String(a.id) === re.dataset.re); if (a) { a.on = true; delete a.hit; alSave(); renderAlerts(); } }
+  else if (sy) openDetail(sy.dataset.s);
+});
+$('#notifBtn').addEventListener('click', async () => { try { await Notification.requestPermission(); } catch {} renderAlerts(); });
+$('#dPfForm').addEventListener('submit', e => { e.preventDefault(); $('#dPfMsg').textContent = pfAdd(D.sym, $('#dPfQ').value, $('#dPfP').value); });
+$('#dAlForm').addEventListener('submit', e => { e.preventDefault(); $('#dPfMsg').textContent = alAdd(D.sym, $('#dAlT').value, $('#dAlV').value); });
+setInterval(() => { if (PF.list.length) pfLoadMeta(); }, 5 * 60e3);
 /* ---- sự kiện ---- */
-const VIEWS = ['board', 'market', 'sector', 'trend', 'scan', 'news'];
+const VIEWS = ['board', 'port', 'market', 'sector', 'trend', 'scan', 'news'];
 function setView(v) {
   S.view = v;
   $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
@@ -1066,6 +1281,7 @@ function setView(v) {
   if (v === 'scan') renderScan();
   if (v === 'trend') loadTrend();
   if (v === 'sector') { loadSectors(); loadPicks(); }
+  if (v === 'port') { renderPF(); pfLoadMeta(); renderAlerts(); }
   if (v === 'news') loadNews();
   if (location.hash.slice(1) !== v) history.replaceState(null, '', '#' + v);
 }
