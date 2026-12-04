@@ -209,13 +209,13 @@ h2{font-size:16px;margin:18px 0 10px;font-weight:700}
     </div>
     <div class="card scroll" id="btBox" style="margin-top:10px"><span class="mut">Bấm “Chạy kiểm định”. Lần đầu mất khoảng 30–90 giây.</span></div>
     <div class="card rules" style="margin-top:12px">
-      <h3>Nguyên tắc tham khảo khi “đu” theo xu hướng</h3>
+      <h3>Rút ra từ kiểm định 99 mã HOSE (02/2024 – 12/2026)</h3>
       <ol style="margin:0;padding-left:20px">
-        <li><b>Chỉ mua mới khi VN-Index ở trạng thái Tăng hoặc Tăng mạnh.</b> Khi thị trường Giảm, đa số cổ phiếu bị kéo xuống theo.</li>
-        <li><b>Chọn mã có tín hiệu Tích cực và mạnh hơn thị trường</b> (RS 20 phiên dương), xem ở tab Bộ lọc kỹ thuật với nút “Thuận xu hướng”.</li>
-        <li><b>Đặt điểm cắt lỗ ngay khi mua</b>, tham khảo giá trừ 2×ATR (có sẵn trong trang chi tiết mã), và giữ kỷ luật.</li>
-        <li><b>Cổ phiếu về tài khoản T+2</b> nên tối thiểu phải giữ khoảng 3 phiên. Hãy xem cột “Giữ 3 phiên” trong bảng kiểm định.</li>
-        <li><b>Thoát hoặc giảm tỷ trọng khi VN-Index chuyển sang Đi ngang/Giảm</b>, hoặc khi mã thủng MA20.</li>
+        <li><b>“Đu” xu hướng chỉ hiệu quả khi chọn đúng mã.</b> Khi VN-Index Tăng mạnh, mã có tín hiệu Tích cực cho kết quả tốt hơn hẳn mặt bằng chung. Mã Tiêu cực thì lại thuộc nhóm tệ nhất. Thị trường lên không kéo được mã yếu.</li>
+        <li><b>Tránh mã yếu khi thị trường đi ngang.</b> Đây là tổ hợp lỗ nặng nhất trong kiểm định.</li>
+        <li><b>Thị trường giảm mạnh thường có nhịp hồi sau 1–2 tuần</b> trong giai đoạn này, vì đó là những năm thị trường tăng dài hạn. Đừng coi đây là quy luật: năm 2022 thị trường giảm kéo dài, mua bắt đáy sẽ lỗ nặng. Chỉ nên mua thăm dò từng phần và luôn có cắt lỗ.</li>
+        <li><b>Lợi thế chỉ khoảng 0,3–1% mỗi 5 phiên, tỷ lệ thắng chỉ quanh 50–60%.</b> Phí và thuế khoảng 0,3% mỗi vòng mua bán ăn mất một phần đáng kể. Vì vậy hãy đặt cắt lỗ (2×ATR), không dồn hết vốn vào một mã, và nhớ cổ phiếu về T+2 nên phải giữ tối thiểu khoảng 3 phiên.</li>
+        <li>Bấm <b>Chạy kiểm định</b> để xem số liệu mới nhất; bảng tự cập nhật theo dữ liệu.</li>
       </ol>
       <div class="note">Thống kê quá khứ không bảo đảm kết quả tương lai. Đây là công cụ hỗ trợ nhận định, không phải khuyến nghị đầu tư.</div>
     </div>
@@ -818,6 +818,7 @@ async function loadStockStat(sym) {
     const tc = r.tone > 0 ? 'up' : r.tone < 0 ? 'dn' : 'rf';
     box.innerHTML = `<h3>Theo xu hướng chung</h3>
       <div class="vbig ${tc}" style="font-size:17px">${esc(r.action)}</div>
+      ${r.combo && r.combo.h5.n >= 100 ? `<div class="note" style="margin:4px 0 6px">Kiểm định ${r.combo.used} mã HOSE (${esc(r.combo.from)} → ${esc(r.combo.to)}): với tổ hợp hiện tại, mua giữ 5 phiên lãi TB <b class="${sg(r.combo.h5.avg)}">${sp(r.combo.h5.avg)}</b>, thắng ${r.combo.h5.up.toFixed(0)}%, ${r.combo.h5.n.toLocaleString('vi-VN')} lần (mọi phiên: ${sp(r.combo.base5.avg)}).</div>` : ''}
       <div class="kv kv3" style="margin:8px 0">${kv([
         ['VN-Index', r.marketLabel || '—', r.marketRegime >= 3 ? 'up' : r.marketRegime <= 1 ? 'dn' : 'rf'], ['Tín hiệu mã', r.stockLabel || '—', r.stockBucket === 2 ? 'up' : r.stockBucket === 0 ? 'dn' : 'rf'],
         ['RS 20 phiên', r.rs20 == null ? '—' : (r.rs20 > 0 ? '+' : '') + r.rs20.toFixed(1) + ' đ%', sg(r.rs20)], ['RS 60 phiên', r.rs60 == null ? '—' : (r.rs60 > 0 ? '+' : '') + r.rs60.toFixed(1) + ' đ%', sg(r.rs60)],

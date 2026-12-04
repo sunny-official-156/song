@@ -266,10 +266,10 @@ async function indexBars() {
   const h = await history('VNINDEX', '1D', 1100);
   const ix = lastBoard && lastBoard.indices.find(x => x.code === '10');
   let bars = h.bars;
-  if (ix && ix.value > 0) {
+  if (ix && ix.value > 0 && lastBoard.session) {
     const today = vnDay(Date.now()), lb = bars[bars.length - 1];
     if (dayKey(lb.t) === today) bars = [...bars.slice(0, -1), { ...lb, c: ix.value, h: Math.max(lb.h, ix.value), l: Math.min(lb.l, ix.value) }];
-    else if (lastBoard.session) bars = [...bars, { t: Date.parse(today + 'T02:00:00Z') / 1000, o: ix.ref || ix.value, h: Math.max(ix.ref, ix.value), l: Math.min(ix.ref, ix.value), c: ix.value, v: ix.vol }];
+    else bars = [...bars, { t: Date.parse(today + 'T02:00:00Z') / 1000, o: ix.ref || ix.value, h: Math.max(ix.ref, ix.value), l: Math.min(ix.ref, ix.value), c: ix.value, v: ix.vol }];
   }
   return bars;
 }
@@ -365,27 +365,40 @@ async function stockStat(sym) {
   const atr = TA.atr(bars)[i], sc = TA.stockScoreSeries(bars)[i], mr = reg[ii] == null ? null : TA.regIdx(reg[ii]);
   const sb = sc == null ? null : TA.sbIdx(sc);
   const stop = atr && c[i] - 2 * atr > 0 && 2 * atr < c[i] * 0.5 ? c[i] - 2 * atr : null;
-  // khuyến nghị tham khảo theo nguyên tắc "thuận xu hướng"
+  // Đánh giá tham khảo. Ngưỡng chỉnh theo kiểm định thật 99 mã HOSE 02/2024–12/2026:
+  //  - thị trường Tăng/Tăng mạnh: mã Tích cực tốt hơn hẳn, mã Tiêu cực kém nhất → chỉ chọn mã khoẻ
+  //  - thị trường Đi ngang: mã Tiêu cực giảm tiếp rõ rệt → tránh
+  //  - thị trường Giảm mạnh: thường có nhịp hồi 1–2 tuần (giai đoạn thị trường tăng dài hạn) → chỉ mua thăm dò, có cắt lỗ
   let act = 'Nắm giữ / quan sát', tone = 0;
   if (mr == null || sb == null) act = 'Chưa đủ dữ liệu';
-  else if (mr >= 3 && sb === 2) { act = rs20 != null && rs20 < 0 ? 'Có thể mua theo xu hướng (mã yếu hơn thị trường, nên giữ tỷ trọng nhỏ)' : 'Thuận xu hướng: có thể cân nhắc mua'; tone = 1; }
-  else if (mr >= 3 && sb === 1) { act = 'Thị trường thuận lợi, chờ mã xác nhận tín hiệu rồi mới mua'; tone = 0; }
-  else if (mr >= 3 && sb === 0) { act = 'Mã đi ngược thị trường: tránh mua, cân nhắc bán nếu đang giữ'; tone = -1; }
-  else if (mr === 2 && sb === 2 && rs20 > 0) { act = 'Thị trường đi ngang, mã mạnh hơn chung: chỉ mua thăm dò tỷ trọng nhỏ'; tone = 1; }
-  else if (mr <= 1 && sb === 0) { act = 'Thị trường và mã cùng yếu: ưu tiên đứng ngoài hoặc bán giảm tỷ trọng'; tone = -1; }
-  else if (mr <= 1) { act = 'Thị trường đang giảm: hạn chế mua mới, đặt chặt điểm cắt lỗ'; tone = -1; }
-  else if (sb === 0) { act = 'Mã yếu: cân nhắc giảm tỷ trọng'; tone = -1; }
+  else if (mr >= 3) {
+    if (sb === 2) { act = rs20 != null && rs20 < 0 ? 'Thuận xu hướng nhưng mã đang yếu hơn thị trường: nếu mua nên giữ tỷ trọng nhỏ' : 'Thuận xu hướng: có thể cân nhắc mua, đặt cắt lỗ'; tone = 1; }
+    else if (sb === 1) act = 'Thị trường thuận lợi nhưng mã chưa có tín hiệu: chờ xác nhận rồi mới mua';
+    else { act = 'Mã đi ngược thị trường tăng (nhóm có kết quả kém nhất khi kiểm định): tránh mua, cân nhắc bán nếu đang giữ'; tone = -1; }
+  } else if (mr === 2) {
+    if (sb === 0) { act = 'Thị trường đi ngang, mã yếu thường giảm tiếp: tránh mua, cân nhắc giảm tỷ trọng'; tone = -1; }
+    else if (sb === 2 && rs20 > 0) { act = 'Thị trường đi ngang, mã mạnh hơn chung: chỉ mua thăm dò tỷ trọng nhỏ'; tone = 1; }
+    else act = 'Thị trường đi ngang: quan sát, chưa có lợi thế rõ';
+  } else if (mr === 1) {
+    act = sb === 2 ? 'Mã khoẻ nhưng thị trường đang điều chỉnh và thường kéo mã khoẻ theo: chưa vội mua' : 'Thị trường điều chỉnh: quan sát, chờ thị trường ổn định';
+  } else {
+    act = 'Thị trường giảm mạnh: những năm gần đây thường có nhịp hồi trong 1–2 tuần, có thể mua thăm dò từng phần nhưng bắt buộc đặt cắt lỗ (rủi ro lớn nếu thị trường chuyển sang giảm dài hạn)';
+  }
+  // số liệu kiểm định của đúng tổ hợp hiện tại (nếu đã chạy kiểm định HOSE)
+  let combo = null;
+  const btc = cache.get('bt:HOSE:100') || cache.get('bt:HOSE:200') || cache.get('bt:HOSE:50');
+  if (btc && mr != null && sb != null) { const g = btc.v.grid[mr][sb]; combo = { from: btc.v.from, to: btc.v.to, used: btc.v.used, h3: g[0], h5: g[1], h10: g[2], base5: btc.v.base[1] }; }
   return {
     symbol: sym, t: Date.now(), price: c[i], beta, corr, rs20, rs60, atr, stop, stopPct: stop ? (stop / c[i] - 1) * 100 : null,
     stockScore: sc, stockBucket: sb, stockLabel: sb == null ? null : TA.SB[sb],
-    marketRegime: mr, marketLabel: mr == null ? null : TA.REG[mr], action: act, tone,
+    marketRegime: mr, marketLabel: mr == null ? null : TA.REG[mr], action: act, tone, combo,
     H: [3, 5, 10], byReg: byReg.map(r => r.map(TA.stats)), base: base.map(TA.stats), sessions: bars.length,
   };
 }
 
 // Kiểm định: trong quá khứ, mua khi (trạng thái thị trường × tín hiệu của mã) thì sau 3/5/10 phiên lãi lỗ ra sao
 async function backtest(ex, top) {
-  return cached(`bt:${ex}:${top}`, 30 * 60e3, async () => {
+  return cached(`bt:${ex}:${top}`, 6 * 3600e3, async () => {
     const b = await getBoard(), ib = await indexBars(), { m } = regimeMap(ib);
     const im = new Map(ib.map((x, i) => [dayKey(x.t), i]));
     const list = b.stocks.filter(s => ex === 'ALL' || s.ex === ex).sort((x, y) => y.val - x.val).slice(0, top);
@@ -459,6 +472,7 @@ function stockText({ s, st, ra, a }) {
       const g = st.byReg[st.marketRegime][1];
       if (g.n >= 20) L.push(`Lịch sử: những lần VN-Index ở trạng thái "${st.marketLabel}", ${s.s} tăng sau 5 phiên **${g.up.toFixed(0)}%** số lần, trung bình ${sp(g.avg)} (${g.n} lần).`);
     }
+    if (st.combo && st.combo.h5.n >= 100) L.push(`Kiểm định ${st.combo.used} mã HOSE (${st.combo.from} → ${st.combo.to}): khi VN-Index "${st.marketLabel}" và mã ở nhóm "${st.stockLabel}", mua giữ 5 phiên lãi TB **${sp(st.combo.h5.avg)}**, thắng ${st.combo.h5.up.toFixed(0)}% (đối chứng mọi phiên: ${sp(st.combo.base5.avg)}).`);
     L.push(`**Đánh giá tham khảo:** ${st.action}.${st.stop ? ` Nếu mua, điểm cắt lỗ tham khảo quanh **${f2(st.stop)}** (${sp(st.stopPct)}, theo 2×ATR).` : ''}`);
   }
   const fu = [];
@@ -622,7 +636,11 @@ if (require.main === module) {
   if (maj < 18) { console.error('Cần Node.js 18 trở lên (máy đang có ' + process.version + '). Tải tại https://nodejs.org'); process.exit(1); }
   http.createServer(handle).listen(PORT, () => {
     console.log(`\n  Sóng đang chạy →  http://localhost:${PORT}\n  (Nhấn Ctrl+C để dừng)\n`);
-    getBoard().then(b => log(`Bảng giá sẵn sàng: ${b.stocks.length} mã, nguồn ${b.src}`)).catch(e => log('⚠ Chưa tải được bảng giá:', e.message));
+    getBoard().then(b => {
+      log(`Bảng giá sẵn sàng: ${b.stocks.length} mã, nguồn ${b.src}`);
+      // chạy sẵn kiểm định để thẻ "Theo xu hướng chung" và chatbot có số liệu
+      setTimeout(() => backtest('HOSE', 100).then(r => log(`Kiểm định sẵn sàng: ${r.used} mã`)).catch(e => log('⚠ Kiểm định lỗi:', e.message)), 3000);
+    }).catch(e => log('⚠ Chưa tải được bảng giá:', e.message));
   });
 }
 module.exports = { handle, normVPS, mergeLive, analyze: TA.analyze, _cache: cache };
