@@ -1,6 +1,6 @@
 'use strict';
 /*
- * Sóng Stock — máy chủ dữ liệu chứng khoán thời gian thực
+ * Sóng — máy chủ dữ liệu chứng khoán thời gian thực
  * Chạy:  node server.js   (cần Node.js 18 trở lên, không cần cài thêm gói nào)
  * Mở:    http://localhost:3000
  *
@@ -13,12 +13,15 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
-const TA = require('./public/indicators.js');
+// Chạy được cả khi các file giao diện nằm trong thư mục public/ hoặc nằm ngay cạnh server.js
+const HAS_PUB = fs.existsSync(path.join(__dirname, 'public', 'index.html'));
+const TA = require(fs.existsSync(path.join(__dirname, 'public', 'indicators.js')) ? './public/indicators.js' : './indicators.js');
 
 const PORT = +process.env.PORT || 3000;
 // VPS trả khối lượng theo lô 10 cổ phiếu, giá trị theo nghìn đồng. Đổi nếu VPS đổi đơn vị.
 const VOL_UNIT = +process.env.VPS_VOL_UNIT || 10;
-const PUB = path.join(__dirname, 'public');
+const PUB = HAS_PUB ? path.join(__dirname, 'public') : __dirname;
+const ROOT_FILES = new Set(['index.html', 'indicators.js']);   // chỉ phục vụ các file này khi không có thư mục public
 const VPS = 'https://bgapidatafeed.vps.com.vn';
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
 const log = (...a) => console.log(new Date().toLocaleTimeString('vi-VN'), ...a);
@@ -306,6 +309,7 @@ async function handle(req, res) {
     // tệp tĩnh
     const f = path.normalize(path.join(PUB, p === '/' ? 'index.html' : decodeURIComponent(p)));
     if (!f.startsWith(PUB)) return json(res, { error: 'forbidden' }, 403);
+    if (!HAS_PUB && !ROOT_FILES.has(path.relative(PUB, f))) { res.writeHead(404); return res.end('Không tìm thấy'); }
     fs.readFile(f, (err, buf) => {
       if (err) { res.writeHead(404); return res.end('Không tìm thấy'); }
       res.writeHead(200, { 'Content-Type': MIME[path.extname(f)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
@@ -321,7 +325,7 @@ if (require.main === module) {
   const [maj] = process.versions.node.split('.').map(Number);
   if (maj < 18) { console.error('Cần Node.js 18 trở lên (máy đang có ' + process.version + '). Tải tại https://nodejs.org'); process.exit(1); }
   http.createServer(handle).listen(PORT, () => {
-    console.log(`\n  Sóng Stock đang chạy →  http://localhost:${PORT}\n  (Nhấn Ctrl+C để dừng)\n`);
+    console.log(`\n  Sóng đang chạy →  http://localhost:${PORT}\n  (Nhấn Ctrl+C để dừng)\n`);
     getBoard().then(b => log(`Bảng giá sẵn sàng: ${b.stocks.length} mã, nguồn ${b.src}`)).catch(e => log('⚠ Chưa tải được bảng giá:', e.message));
   });
 }
