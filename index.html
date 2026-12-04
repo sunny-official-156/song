@@ -33,6 +33,7 @@ button,input,select{font:inherit;color:inherit}
 .ic:hover{border-color:#2d3a4a}.ic small{display:block;color:var(--mut);font-size:12px}
 .ic strong{font-size:16px}.ic em{font-style:normal;font-size:12px;margin-left:6px}
 .status{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--mut);white-space:nowrap}
+.pill{border:0;border-radius:999px;padding:5px 11px;font-weight:700;font-size:12px;cursor:pointer;color:#05070a;margin-right:6px}
 #dot{width:9px;height:9px;border-radius:50%;background:#555;flex:none}
 #dot.on{background:var(--up);box-shadow:0 0 0 0 rgba(30,212,124,.6);animation:pulse 2s infinite}
 #dot.err{background:var(--dn)}
@@ -42,7 +43,7 @@ button,input,select{font:inherit;color:inherit}
 <header class="top">
   <div class="brand"><b>Sóng</b><span>Phân tích chứng khoán thời gian thực</span></div>
   <div id="idx" class="idx"></div>
-  <div class="status"><i id="dot"></i><span id="stxt">Đang kết nối…</span></div>
+  <div class="status"><button id="regPill" class="pill" hidden title="Xu hướng VN-Index"></button><i id="dot"></i><span id="stxt">Đang kết nối…</span></div>
 </header>
 
 <style>
@@ -64,6 +65,7 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid 
 <nav class="tabs" id="tabs">
   <button data-v="board" class="on">Bảng giá</button>
   <button data-v="market">Toàn cảnh thị trường</button>
+  <button data-v="trend">Xu hướng &amp; chiến lược</button>
   <button data-v="scan">Bộ lọc kỹ thuật</button>
 </nav>
 <div class="bar" id="mainbar">
@@ -110,10 +112,10 @@ h2{font-size:16px;margin:18px 0 10px;font-weight:700}
 .tops{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:12px}
 .card{background:var(--pn);border:1px solid var(--ln);border-radius:10px;padding:12px 14px}
 .card h3{margin:0 0 8px;font-size:14px;color:var(--mut);font-weight:600}
-.card ol{list-style:none;margin:0;padding:0}
-.card li{display:grid;grid-template-columns:56px 1fr auto;gap:8px;padding:5px 0;border-bottom:1px solid #141b24;cursor:pointer}
-.card li:last-child{border:0}.card li:hover b{text-decoration:underline}
-.card li span{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+#tops ol{list-style:none;margin:0;padding:0}
+#tops li{display:grid;grid-template-columns:56px 1fr auto;gap:8px;padding:5px 0;border-bottom:1px solid #141b24;cursor:pointer}
+#tops li:last-child{border:0}#tops li:hover b{text-decoration:underline}
+#tops li span{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .ex-tbl td,.ex-tbl th{padding:8px 10px;text-align:right;border-bottom:1px solid var(--ln);white-space:nowrap}
 .ex-tbl th{color:var(--mut);font-weight:600;font-size:12px}.ex-tbl td:first-child,.ex-tbl th:first-child{text-align:left;font-weight:700}
 .scroll{overflow-x:auto}
@@ -161,9 +163,62 @@ h2{font-size:16px;margin:18px 0 10px;font-weight:700}
       <button class="chip" data-f="oversold">RSI quá bán</button>
       <button class="chip" data-f="overbought">RSI quá mua</button>
       <button class="chip" data-f="aboveMA">Trên MA20 & MA50</button>
+      <button class="chip" data-f="trend">Thuận xu hướng</button>
+      <button class="chip" data-f="rs">Mạnh hơn thị trường</button>
       <button class="chip" data-f="neg">Đánh giá tiêu cực</button>
     </div>
     <div class="tw" style="margin:0;max-height:none"><table id="scTbl"><thead></thead><tbody></tbody></table><div id="scEmpty" class="empty">Bấm “Quét ngay” để bắt đầu.</div></div>
+  </div>
+</section>
+<style>
+.trh{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:12px;margin-top:16px}
+@media(max-width:900px){.trh{grid-template-columns:1fr}}
+.rg .lbl{font-size:34px;font-weight:800;line-height:1.05;margin:6px 0}
+.rg ul{list-style:none;padding:0;margin:10px 0 0}.rg li{padding:4px 0;font-size:13px}
+.rg li b{display:inline-block;width:20px}
+.fig{position:relative;min-height:300px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.leg2{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--mut);margin-top:6px}.leg2 i{display:inline-block;width:12px;height:8px;border-radius:2px;margin-right:5px;vertical-align:middle}
+.st-tbl{width:100%;font-size:13px}.st-tbl th,.st-tbl td{padding:8px 10px;text-align:right;border-bottom:1px solid var(--ln);white-space:nowrap}
+.st-tbl th{color:var(--mut);font-weight:600;font-size:12px}.st-tbl td:first-child,.st-tbl th:first-child{text-align:left;font-weight:700}
+.st-tbl tr.cur td{background:rgba(76,157,255,.12)}.st-tbl small{color:var(--mut);margin-left:4px;font-size:11px}
+.meter{height:10px;background:var(--pn2);border-radius:5px;overflow:hidden;margin:4px 0 10px}.meter div{height:100%}
+.bt td{min-width:150px}.bt .c{border-radius:6px;padding:6px 8px;text-align:right;line-height:1.35}
+.bt .c b{font-size:15px}.bt .c span{display:block;font-size:11px;opacity:.85}
+.rules li{margin:4px 0}
+</style>
+<section id="v-trend" class="view">
+  <div class="wrap">
+    <div class="trh">
+      <div class="card rg" id="trReg"><span class="mut">Đang phân tích VN-Index…</span></div>
+      <div class="card"><h3>VN-Index 150 phiên gần nhất · dải màu dưới đáy là trạng thái xu hướng từng phiên</h3>
+        <div class="fig" id="trFig"><svg id="trSvg" role="img" aria-label="Biểu đồ VN-Index"></svg></div>
+        <div class="leg2" id="trLeg"></div></div>
+    </div>
+    <h2>Xu hướng có kéo dài không? <span class="mut" style="font-weight:400" id="trSince"></span></h2>
+    <p class="mut" style="margin:0 0 8px;max-width:80ch">Mỗi ô cho biết: sau những phiên VN-Index ở trạng thái đó, bao nhiêu % số lần chỉ số <b>tăng</b> sau N phiên, kèm mức thay đổi trung bình. Hàng tô sáng là trạng thái hôm nay.</p>
+    <div class="card scroll"><table class="st-tbl" id="trTbl"></table></div>
+    <div class="tops" style="margin-top:12px"><div class="card" id="trStreak"><h3>Chuỗi phiên liên tiếp</h3><span class="mut">…</span></div><div class="card" id="trBreadth"><h3>Độ rộng thị trường</h3><span class="mut">Đang tính trên 150 mã HOSE thanh khoản cao (lần đầu mất khoảng 20–40 giây)…</span></div></div>
+
+    <h2>Kiểm định chiến lược “đu theo xu hướng”</h2>
+    <p class="mut" style="margin:0 0 10px;max-width:80ch">Lấy lịch sử khoảng 3 năm của các mã thanh khoản cao nhất. Với mỗi phiên, xếp VN-Index vào 5 trạng thái và mã vào 3 nhóm tín hiệu. Sau đó đo xem nếu mua ở giá đóng cửa hôm đó thì sau N phiên lãi/lỗ bao nhiêu. “Vượt TT” là phần lãi hơn (hoặc kém hơn) chính VN-Index trong cùng khoảng thời gian. Chưa trừ phí và thuế (khoảng 0,3% cho mỗi lần mua và bán).</p>
+    <div class="bar" style="padding:0">
+      <select id="btEx"><option value="HOSE">HOSE</option><option value="HNX">HNX</option><option value="UPCOM">UPCoM</option></select>
+      <select id="btTop"><option value="50">50 mã</option><option value="100" selected>100 mã</option><option value="200">200 mã</option></select>
+      <div class="seg" id="btH"><button data-h="0" class="on">Giữ 3 phiên</button><button data-h="1">5 phiên</button><button data-h="2">10 phiên</button></div>
+      <button class="btn" id="btGo">Chạy kiểm định</button><span id="btMsg" class="mut"></span>
+    </div>
+    <div class="card scroll" id="btBox" style="margin-top:10px"><span class="mut">Bấm “Chạy kiểm định”. Lần đầu mất khoảng 30–90 giây.</span></div>
+    <div class="card rules" style="margin-top:12px">
+      <h3>Nguyên tắc tham khảo khi “đu” theo xu hướng</h3>
+      <ol style="margin:0;padding-left:20px">
+        <li><b>Chỉ mua mới khi VN-Index ở trạng thái Tăng hoặc Tăng mạnh.</b> Khi thị trường Giảm, đa số cổ phiếu bị kéo xuống theo.</li>
+        <li><b>Chọn mã có tín hiệu Tích cực và mạnh hơn thị trường</b> (RS 20 phiên dương), xem ở tab Bộ lọc kỹ thuật với nút “Thuận xu hướng”.</li>
+        <li><b>Đặt điểm cắt lỗ ngay khi mua</b>, tham khảo giá trừ 2×ATR (có sẵn trong trang chi tiết mã), và giữ kỷ luật.</li>
+        <li><b>Cổ phiếu về tài khoản T+2</b> nên tối thiểu phải giữ khoảng 3 phiên. Hãy xem cột “Giữ 3 phiên” trong bảng kiểm định.</li>
+        <li><b>Thoát hoặc giảm tỷ trọng khi VN-Index chuyển sang Đi ngang/Giảm</b>, hoặc khi mã thủng MA20.</li>
+      </ol>
+      <div class="note">Thống kê quá khứ không bảo đảm kết quả tương lai. Đây là công cụ hỗ trợ nhận định, không phải khuyến nghị đầu tư.</div>
+    </div>
   </div>
 </section>
 </main>
@@ -218,6 +273,7 @@ h2{font-size:16px;margin:18px 0 10px;font-weight:700}
       <div class="ch" id="cRsi"><span class="lb">RSI 14</span></div>
       <div class="ch" id="cMacd"><span class="lb">MACD 12·26·9</span></div>
       <div class="card" id="dTech" style="margin-top:12px"></div>
+      <div class="card" id="dTrend" style="margin-top:12px"></div>
     </div>
     <div class="side">
       <div class="card"><h3>Sổ lệnh</h3><table class="ob" id="dBook"></table></div>
@@ -225,9 +281,35 @@ h2{font-size:16px;margin:18px 0 10px;font-weight:700}
       <div class="card"><h3>Khối ngoại</h3><div class="kv" id="dFor"></div></div>
       <div class="card"><h3>Chỉ số cơ bản <span class="mut" style="font-weight:400">· VNDirect</span></h3><div class="kv" id="dRat"><span>Đang tải…</span><span></span></div></div>
       <div class="card"><h3>Xem thêm ở nguồn khác</h3><div class="links" id="dLinks"></div></div>
+      <button class="btn" id="dAsk" style="width:100%">Hỏi Sóng về mã này</button>
     </div>
   </div>
 </aside>
+
+<style>
+#chatBtn{position:fixed;right:18px;bottom:18px;z-index:70;background:linear-gradient(135deg,#1ed47c,#4c9dff);color:#04101f;border:0;border-radius:999px;padding:13px 20px;font-weight:800;cursor:pointer;box-shadow:0 8px 30px rgba(0,0,0,.5);display:flex;gap:8px;align-items:center;min-height:48px}
+#chat{position:fixed;right:18px;bottom:18px;z-index:80;width:min(420px,calc(100vw - 24px));height:min(640px,calc(100vh - 36px));background:var(--pn);border:1px solid #2b3746;border-radius:14px;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+#chat[hidden]{display:none}
+@media(max-width:600px){#chat{right:6px;left:6px;bottom:6px;width:auto;height:calc(100vh - 12px)}}
+.chh{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--ln)}
+.chh b{font-size:16px}.chh small{color:var(--mut);flex:1}
+#chatLog{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:10px}
+.msg{max-width:92%;padding:10px 12px;border-radius:12px;font-size:14px;line-height:1.55;overflow-wrap:anywhere}
+.msg.u{align-self:flex-end;background:#16345c}.msg.b{align-self:flex-start;background:var(--pn2)}
+.msg em{color:var(--mut);font-size:12px}.msg .sy{color:var(--acc);cursor:pointer;text-decoration:underline}
+.msg.wait{color:var(--mut)}
+.chs{display:flex;gap:6px;overflow-x:auto;padding:0 12px 8px;flex:none}
+.chs button{flex:none;background:var(--bg);border:1px solid var(--ln);border-radius:999px;padding:6px 11px;color:var(--mut);cursor:pointer;font-size:12px}
+#chatF{display:flex;gap:8px;padding:10px 12px;border-top:1px solid var(--ln)}
+#chatQ{flex:1;background:var(--bg);border:1px solid var(--ln);border-radius:10px;padding:10px 12px;font-size:16px;min-height:44px}
+</style>
+<button id="chatBtn" aria-label="Mở chatbot Hỏi Sóng"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>Hỏi Sóng</button>
+<div id="chat" hidden role="dialog" aria-label="Chatbot Hỏi Sóng">
+  <div class="chh"><b>Hỏi Sóng</b><small id="chatMode">trả lời bằng dữ liệu thời gian thực</small><button class="x" id="chatX" title="Đóng" style="width:36px;height:36px">✕</button></div>
+  <div id="chatLog"></div>
+  <div class="chs" id="chatSug"><button>Thị trường hôm nay thế nào?</button><button>FPT có nên mua không?</button><button>So sánh HPG và HSG</button><button>Mã nào đang tăng mạnh?</button><button>VCB đang yếu hay mạnh hơn thị trường?</button></div>
+  <form id="chatF"><input id="chatQ" placeholder="Hỏi về một mã, ví dụ: MWG có nên mua?" autocomplete="off" maxlength="500"><button class="btn" type="submit">Gửi</button></form>
+</div>
 
 <style>
 footer{padding:20px max(2vw,12px) 30px;color:var(--mut);font-size:12px;border-top:1px solid var(--ln);margin-top:20px;line-height:1.6}
@@ -436,7 +518,9 @@ function openDetail(sym) {
       .map(([n, u]) => `<a href="${u}" target="_blank" rel="noopener">${n} ↗</a>`).join('');
   $('#dRat').innerHTML = '<span>Đang tải…</span><span></span>';
   $('#dTech').innerHTML = '<h3>Phân tích kỹ thuật (nến ngày)</h3><span class="mut">Đang tính…</span>';
-  liveDetail(); loadChart(); loadRatios(sym); loadTech(sym);
+  $('#dTrend').innerHTML = isIdx(sym) ? '' : '<h3>Theo xu hướng chung</h3><span class="mut">Đang so sánh với VN-Index…</span>';
+  $('#dAsk').hidden = isIdx(sym);
+  liveDetail(); loadChart(); loadRatios(sym); loadTech(sym); if (!isIdx(sym)) loadStockStat(sym);
   clearInterval(D.timer);
   D.timer = setInterval(() => { if (D.res !== '1D' && S.board && S.board.session) loadChart(true); }, 30000);
 }
@@ -602,6 +686,7 @@ const SC = [
   { k: 'm20', h: 'so MA20', v: r => r.ma20 ? `<span class="${sg(r.price - r.ma20)}">${pc((r.price / r.ma20 - 1) * 100)}</span>` : '—', sv: r => r.ma20 ? r.price / r.ma20 : 0 },
   { k: 'm50', h: 'so MA50', v: r => r.ma50 ? `<span class="${sg(r.price - r.ma50)}">${pc((r.price / r.ma50 - 1) * 100)}</span>` : '—', sv: r => r.ma50 ? r.price / r.ma50 : 0 },
   { k: 'volRatio', h: 'KL/TB20', v: r => r.volRatio == null ? '—' : `<span class="${r.volRatio >= 2 ? 'rf' : ''}">×${r.volRatio.toFixed(1)}</span>` },
+  { k: 'rs20', h: 'RS 20p', v: r => r.rs20 == null ? '—' : `<span class="${sg(r.rs20)}">${r.rs20 > 0 ? '+' : ''}${r.rs20.toFixed(1)}</span>` },
   { k: 'sig', h: 'Tín hiệu', v: r => r.signals.map(x => `<span class="tag ${x.pos > 0 ? 'p' : 'n'}">${esc(x.t)}</span>`).join('') || '<span class="mut">—</span>', sv: r => r.signals.length },
   { k: 'score', h: 'Đánh giá', v: r => `<span class="vd ${r.score >= 2 ? 'up' : r.score <= -2 ? 'dn' : 'rf'}">${esc(r.verdict)} (${r.score > 0 ? '+' : ''}${r.score})</span>` },
 ];
@@ -616,7 +701,9 @@ function renderScan() {
       if (f === 'pos' && r.score < 2) return false;
       if (f === 'neg' && r.score > -2) return false;
       if (f === 'aboveMA' && !(r.ma20 && r.ma50 && r.price > r.ma20 && r.price > r.ma50)) return false;
-      if (!['pos', 'neg', 'aboveMA'].includes(f) && !has(f)) return false;
+      if (f === 'rs' && !(r.rs20 > 0)) return false;
+      if (f === 'trend' && !(S.scan.market >= 3 && r.score >= 2 && r.rs20 > 0)) return false;
+      if (!['pos', 'neg', 'aboveMA', 'rs', 'trend'].includes(f) && !has(f)) return false;
     }
     return true;
   });
@@ -626,7 +713,7 @@ function renderScan() {
   tb.innerHTML = rows.map(r => `<tr data-s="${esc(r.s)}">${SC.map(c => `<td>${c.v(r)}</td>`).join('')}</tr>`).join('');
   $('#scEmpty').hidden = rows.length > 0;
   $('#scEmpty').textContent = 'Không có mã nào khớp bộ lọc đang chọn.';
-  $('#scMsg').textContent = `${rows.length}/${S.scan.rows.length} mã · quét lúc ${new Date(S.scan.t).toLocaleTimeString('vi-VN')}${S.scan.failed ? ` · ${S.scan.failed} mã thiếu dữ liệu` : ''}`;
+  $('#scMsg').textContent = `${S.scan.marketLabel ? 'VN-Index: ' + S.scan.marketLabel + ' · ' : ''}${rows.length}/${S.scan.rows.length} mã · quét lúc ${new Date(S.scan.t).toLocaleTimeString('vi-VN')}${S.scan.failed ? ` · ${S.scan.failed} mã thiếu dữ liệu` : ''}`;
 }
 async function runScan() {
   const btn = $('#scGo'); btn.disabled = true;
@@ -639,16 +726,155 @@ async function runScan() {
   finally { clearInterval(tick); btn.disabled = false; if (S.scan) renderScan(); }
 }
 
+
+/* ---- xu hướng thị trường ---- */
+const RC = ['#ff4f5f', '#ff9a5c', '#f3c845', '#7fdc9c', '#1ed47c'];
+const sp = x => x == null || !isFinite(x) ? '—' : (x > 0 ? '+' : '') + x.toFixed(2) + '%';
+const cellTxt = g => `<td>${g && g.n ? `<span class="${g.avg > 0 ? 'up' : g.avg < 0 ? 'dn' : ''}">${g.up.toFixed(0)}% · ${sp(g.avg)}</span><small>${g.n}</small>` : '<span class="mut">—</span>'}</td>`;
+let MK = null;
+async function loadPill() {
+  try {
+    const m = await fetch('/api/market').then(r => r.json()); if (m.error) return;
+    MK = m; const b = $('#regPill');
+    b.hidden = m.regime == null; b.textContent = 'VN-Index: ' + m.label; b.style.background = RC[m.regime] || '#555';
+    if (S.view === 'trend') renderTrend();
+  } catch {}
+}
+async function loadTrend() {
+  if (MK) renderTrend();
+  try { const m = await fetch('/api/market').then(r => r.json()); if (m.error) throw new Error(m.error); MK = m; renderTrend(); }
+  catch (e) { if (!MK) $('#trReg').innerHTML = '<span class="mut">Không tải được dữ liệu VN-Index: ' + esc(e.message) + '</span>'; }
+  fetch('/api/breadth').then(r => r.json()).then(b => {
+    if (b.error || !b.n) throw new Error(b.error || 'không có dữ liệu');
+    const mt = (lb, v, col) => `<div style="display:flex;justify-content:space-between"><span>${lb}</span><b>${v.toFixed(0)}%</b></div><div class="meter"><div style="width:${v}%;background:${col}"></div></div>`;
+    $('#trBreadth').innerHTML = `<h3>Độ rộng · ${b.n} mã HOSE thanh khoản cao</h3>` + mt('Đang trên MA20', b.above20, b.above20 >= 50 ? 'var(--up)' : 'var(--dn)') + mt('Đang trên MA50', b.above50, b.above50 >= 50 ? 'var(--up)' : 'var(--dn)') + mt('Tín hiệu kỹ thuật tích cực', b.pos, 'var(--up)') + mt('Tín hiệu kỹ thuật tiêu cực', b.neg, 'var(--dn)') +
+      `<div class="note">${b.above20 >= 60 ? 'Đa số cổ phiếu lớn đang khoẻ, xu hướng tăng lan toả rộng.' : b.above20 <= 40 ? 'Đa số cổ phiếu lớn đang yếu, cẩn trọng dù chỉ số có thể được vài mã trụ đỡ.' : 'Thị trường phân hoá, chỉ một phần cổ phiếu đang khoẻ.'}</div>`;
+  }).catch(e => { $('#trBreadth').innerHTML = '<h3>Độ rộng thị trường</h3><span class="mut">Không tính được: ' + esc(e.message) + '</span>'; });
+}
+function renderTrend() {
+  const m = MK; if (!m || m.regime == null) return;
+  $('#trReg').innerHTML = `<h3>Xu hướng VN-Index hôm nay</h3><div class="lbl" style="color:${RC[m.regime]}">${esc(m.label)}</div>
+    <div>Điểm <b>${m.score > 0 ? '+' : ''}${m.score}</b> / ${m.max} · VN-Index <b class="${sg(m.chg)}">${m.close.toFixed(2)} (${sp(m.pct)})</b></div>
+    <ul>${m.comp.map(([k, v]) => `<li><b class="${v ? 'up' : 'dn'}">${v ? '✓' : '✗'}</b>${esc(k)}</li>`).join('')}</ul>
+    <div class="kv" style="margin-top:10px">${kv([['RSI 14', m.rsi ? m.rsi.toFixed(1) : '—'], ['1 tuần', sp(m.chg5), sg(m.chg5)], ['1 tháng', sp(m.chg20), sg(m.chg20)]])}</div>`;
+  $('#trSince').textContent = `· dữ liệu từ ${m.since}, ${m.days} phiên`;
+  $('#trLeg').innerHTML = TA.REG.map((r, i) => `<span><i style="background:${RC[i]}"></i>${r}</span>`).join('') + '<span><i style="background:#e7edf4;height:2px"></i>VN-Index</span><span><i style="background:#f3c845;height:2px"></i>MA20</span><span><i style="background:#4c9dff;height:2px"></i>MA50</span>';
+  $('#trTbl').innerHTML = `<tr><th>Trạng thái hôm đó</th>${m.H.map(h => `<th>Sau ${h} phiên</th>`).join('')}</tr>` +
+    m.byReg.map((row, i) => `<tr class="${i === m.regime ? 'cur' : ''}"><td><span style="color:${RC[i]}">●</span> ${TA.REG[i]}</td>${row.map(cellTxt).join('')}</tr>`).reverse().join('') +
+    `<tr><td class="mut">Mọi phiên (đối chứng)</td>${m.base.map(cellTxt).join('')}</tr>`;
+  const ss = m.streakStats;
+  $('#trStreak').innerHTML = `<h3>Chuỗi phiên liên tiếp</h3>` + (m.streak ? `<div class="vbig ${m.streak > 0 ? 'up' : 'dn'}">${m.streak > 0 ? 'Tăng' : 'Giảm'} ${Math.abs(m.streak)} phiên liên tiếp</div>
+    <div class="kv">${kv([[`Lịch sử: phiên kế tiếp tăng`, ss.next1.n ? ss.next1.up.toFixed(0) + '%' : '—'], ['Thay đổi TB phiên kế tiếp', sp(ss.next1.avg), sg(ss.next1.avg)], ['Thay đổi TB 3 phiên sau', sp(ss.next3.avg), sg(ss.next3.avg)], ['Số lần tương tự', ss.next1.n || '—']])}</div>
+    <div class="note">Tính trên những lần VN-Index cũng ${m.streak > 0 ? 'tăng' : 'giảm'} đúng ${ss.len}${ss.len === 5 ? ' trở lên' : ''} phiên liên tiếp.</div>` : '<span class="mut">Hôm nay VN-Index đứng giá so với phiên trước.</span>');
+  drawTrend();
+}
+const trRO = new ResizeObserver(() => drawTrend()); trRO.observe($('#trFig'));
+function drawTrend() {
+  const svg = $('#trSvg'), m = MK; if (!m || !m.series || !svg.clientWidth) return;
+  const W = svg.clientWidth, Hh = svg.clientHeight, P = { l: 8, r: 52, t: 10, b: 22 }, ser = m.series;
+  const vals = ser.flatMap(d => [d.c, d.a, d.b]).filter(v => v != null), lo = Math.min(...vals), hi = Math.max(...vals);
+  const x = i => P.l + i * (W - P.l - P.r) / Math.max(1, ser.length - 1), y = v => P.t + (hi - v) / (hi - lo || 1) * (Hh - P.t - P.b - 14);
+  const path = k => ser.map((d, i) => d[k] == null ? '' : `${i && ser[i - 1][k] != null ? 'L' : 'M'}${x(i).toFixed(1)},${y(d[k]).toFixed(1)}`).join('');
+  const bw = (W - P.l - P.r) / ser.length + 0.5;
+  const strip = ser.map((d, i) => d.r == null ? '' : `<rect x="${(x(i) - bw / 2).toFixed(1)}" y="${Hh - P.b - 8}" width="${bw.toFixed(1)}" height="8" fill="${RC[d.r]}"/>`).join('');
+  const ticks = [hi, (hi + lo) / 2, lo].map(v => `<text x="${W - P.r + 6}" y="${y(v) + 4}" fill="#8592a3" font-size="11">${v.toFixed(0)}</text><line x1="${P.l}" x2="${W - P.r}" y1="${y(v)}" y2="${y(v)}" stroke="#151d27"/>`).join('');
+  const d0 = new Date(ser[0].t * 1000).toLocaleDateString('vi-VN'), d1 = new Date(ser[ser.length - 1].t * 1000).toLocaleDateString('vi-VN');
+  svg.innerHTML = ticks + strip + `<path d="${path('b')}" fill="none" stroke="#4c9dff" stroke-width="1.5"/><path d="${path('a')}" fill="none" stroke="#f3c845" stroke-width="1.5"/><path d="${path('c')}" fill="none" stroke="#e7edf4" stroke-width="2"/>` +
+    `<circle cx="${x(ser.length - 1)}" cy="${y(ser[ser.length - 1].c)}" r="4" fill="${RC[m.regime] || '#fff'}"/>` +
+    `<text x="${P.l}" y="${Hh - 4}" fill="#8592a3" font-size="11">${d0}</text><text x="${W - P.r}" y="${Hh - 4}" fill="#8592a3" font-size="11" text-anchor="end">${d1}</text>`;
+}
+/* ---- kiểm định ---- */
+let BT = null, btH = 0;
+async function runBT() {
+  const btn = $('#btGo'); btn.disabled = true; const t0 = Date.now();
+  const tk = setInterval(() => { $('#btMsg').textContent = `Đang kiểm định… ${Math.round((Date.now() - t0) / 1000)} giây`; }, 500);
+  try { const r = await fetch(`/api/backtest?ex=${$('#btEx').value}&top=${$('#btTop').value}`).then(r => r.json()); if (r.error) throw new Error(r.error); BT = r; renderBT(); $('#btMsg').textContent = `${r.used} mã · ${r.from} → ${r.to}`; }
+  catch (e) { $('#btMsg').textContent = 'Lỗi: ' + e.message; }
+  finally { clearInterval(tk); btn.disabled = false; }
+}
+function btCell(g) {
+  if (!g || g.n < 30) return '<td><div class="c mut">ít mẫu</div></td>';
+  const a = Math.max(-1, Math.min(1, g.avg / 3));
+  const bg = a >= 0 ? `rgba(30,212,124,${(0.08 + 0.4 * a).toFixed(2)})` : `rgba(255,79,95,${(0.08 - 0.4 * a).toFixed(2)})`;
+  return `<td><div class="c" style="background:${bg}"><b>${sp(g.avg)}</b><span>thắng ${g.up.toFixed(0)}% · vượt TT ${sp(g.ex)}</span><span>${g.n.toLocaleString('vi-VN')} lần</span></div></td>`;
+}
+function renderBT() {
+  if (!BT) return; const h = BT.H[btH];
+  const best = BT.ranked.slice(0, 3).map(r => `<li>VN-Index <b style="color:${RC[r.m]}">${TA.REG[r.m]}</b> + mã <b>${TA.SB[r.s]}</b>: TB ${sp(r.avg)}/5 phiên, thắng ${r.up.toFixed(0)}% (${r.n.toLocaleString('vi-VN')} lần)</li>`).join('');
+  const worst = BT.ranked.slice(-2).reverse().map(r => `<li>VN-Index <b style="color:${RC[r.m]}">${TA.REG[r.m]}</b> + mã <b>${TA.SB[r.s]}</b>: TB ${sp(r.avg)}/5 phiên, thắng ${r.up.toFixed(0)}%</li>`).join('');
+  $('#btBox').innerHTML = `<table class="st-tbl bt"><tr><th>VN-Index ↓ · Tín hiệu mã →</th>${BT.SB.map(x => `<th>${x}</th>`).join('')}</tr>` +
+    BT.grid.map((row, mi) => `<tr class="${MK && MK.regime === mi ? 'cur' : ''}"><td><span style="color:${RC[mi]}">●</span> ${BT.REG[mi]}</td>${row.map(hs => btCell(hs[btH])).join('')}</tr>`).reverse().join('') +
+    `<tr><td class="mut">Mọi phiên (đối chứng)</td><td colspan="3">${btCell(BT.base[btH]).replace(/^<td>|<\/td>$/g, '')}</td></tr></table>
+    <div class="tops" style="margin-top:12px"><div><h3>Tổ hợp tốt nhất (giữ 5 phiên, ≥300 mẫu)</h3><ol style="margin:0;padding-left:20px">${best || '<li class="mut">Chưa đủ mẫu</li>'}</ol></div>
+    <div><h3>Tổ hợp nên tránh</h3><ol style="margin:0;padding-left:20px">${worst || '<li class="mut">—</li>'}</ol></div></div>
+    <div class="note">Đang xem: giữ ${h} phiên. Mỗi ô: lãi/lỗ trung bình · tỷ lệ lệnh có lãi · lãi hơn VN-Index bao nhiêu · số lần xuất hiện. Hàng tô sáng là trạng thái VN-Index hôm nay.</div>`;
+}
+/* ---- từng mã so với xu hướng chung ---- */
+async function loadStockStat(sym) {
+  const box = $('#dTrend');
+  try {
+    const r = await fetch('/api/stockstat?symbol=' + encodeURIComponent(sym)).then(r => r.json());
+    if (sym !== D.sym) return; if (r.error) throw new Error(r.error);
+    const tc = r.tone > 0 ? 'up' : r.tone < 0 ? 'dn' : 'rf';
+    box.innerHTML = `<h3>Theo xu hướng chung</h3>
+      <div class="vbig ${tc}" style="font-size:17px">${esc(r.action)}</div>
+      <div class="kv kv3" style="margin:8px 0">${kv([
+        ['VN-Index', r.marketLabel || '—', r.marketRegime >= 3 ? 'up' : r.marketRegime <= 1 ? 'dn' : 'rf'], ['Tín hiệu mã', r.stockLabel || '—', r.stockBucket === 2 ? 'up' : r.stockBucket === 0 ? 'dn' : 'rf'],
+        ['RS 20 phiên', r.rs20 == null ? '—' : (r.rs20 > 0 ? '+' : '') + r.rs20.toFixed(1) + ' đ%', sg(r.rs20)], ['RS 60 phiên', r.rs60 == null ? '—' : (r.rs60 > 0 ? '+' : '') + r.rs60.toFixed(1) + ' đ%', sg(r.rs60)],
+        ['Beta', r.beta == null ? '—' : r.beta.toFixed(2)], ['Tương quan', r.corr == null ? '—' : r.corr.toFixed(2)],
+        ['Cắt lỗ (2×ATR)', r.stop ? r.stop.toFixed(2) : '—'], ['Rủi ro tới cắt lỗ', sp(r.stopPct), 'dn'], ['ATR 14', r.atr ? r.atr.toFixed(2) : '—']])}</div>
+      <table class="st-tbl"><tr><th>Khi VN-Index…</th>${r.H.map(h => `<th>${esc(sym)} sau ${h} phiên</th>`).join('')}</tr>
+      ${r.byReg.map((row, i) => `<tr class="${i === r.marketRegime ? 'cur' : ''}"><td><span style="color:${RC[i]}">●</span> ${TA.REG[i]}</td>${row.map(cellTxt).join('')}</tr>`).reverse().join('')}
+      <tr><td class="mut">Mọi phiên</td>${r.base.map(cellTxt).join('')}</tr></table>
+      <div class="note">RS = mã tăng hơn (+) hoặc kém (−) VN-Index bao nhiêu điểm %. Beta > 1: mã dao động mạnh hơn thị trường. Mỗi ô: tỷ lệ số lần tăng · thay đổi trung bình · số lần, tính trên ${r.sessions} phiên. Chỉ để tham khảo.</div>`;
+  } catch (e) { if (sym === D.sym) box.innerHTML = '<h3>Theo xu hướng chung</h3><span class="mut">Không tải được: ' + esc(e.message) + '</span>'; }
+}
+/* ---- chatbot ---- */
+const CH = { hist: [], busy: false };
+function md(t) {
+  let h = esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|\s)_(.+?)_(?=\s|$)/g, '$1<em>$2</em>').replace(/\n/g, '<br>');
+  return h.replace(/<b>([A-Z0-9]{3})<\/b>/g, (all, sy) => S.map.has(sy) ? `<b class="sy" data-s="${sy}">${sy}</b>` : all);
+}
+function addMsg(cls, html) { const d = document.createElement('div'); d.className = 'msg ' + cls; d.innerHTML = html; $('#chatLog').appendChild(d); $('#chatLog').scrollTop = 1e9; return d; }
+function openChat() {
+  $('#chat').hidden = false; $('#chatBtn').hidden = true;
+  if (!$('#chatLog').children.length) addMsg('b', 'Chào chị! Em là <b>Sóng</b>. Chị hỏi em về bất kỳ mã cổ phiếu nào (gõ mã 3 chữ cái), về thị trường hôm nay, hoặc nhờ em so sánh các mã nhé. Em trả lời bằng số liệu thời gian thực trên web.');
+  setTimeout(() => $('#chatQ').focus(), 50);
+}
+async function ask(q) {
+  q = q.trim(); if (!q || CH.busy) return; CH.busy = true;
+  openChat(); addMsg('u', esc(q)); $('#chatQ').value = '';
+  const w = addMsg('b wait', 'Đang phân tích số liệu…');
+  try {
+    const r = await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ q, history: CH.hist.slice(-6) }) }).then(r => r.json());
+    if (r.error) throw new Error(r.error);
+    w.className = 'msg b'; w.innerHTML = md(r.text);
+    $('#chatMode').textContent = r.mode === 'ai' ? 'AI Claude · dữ liệu thời gian thực' : 'trả lời bằng dữ liệu thời gian thực';
+    CH.hist.push({ role: 'user', content: q }, { role: 'assistant', content: r.text.split('\n\n_')[0] });
+  } catch (e) { w.className = 'msg b'; w.textContent = 'Em chưa trả lời được: ' + e.message; }
+  finally { CH.busy = false; $('#chatLog').scrollTop = 1e9; }
+}
+$('#chatBtn').addEventListener('click', openChat);
+$('#chatX').addEventListener('click', () => { $('#chat').hidden = true; $('#chatBtn').hidden = false; });
+$('#chatF').addEventListener('submit', e => { e.preventDefault(); ask($('#chatQ').value); });
+$('#chatSug').addEventListener('click', e => { const b = e.target.closest('button'); if (b) ask(b.textContent); });
+$('#chatLog').addEventListener('click', e => { const el = e.target.closest('[data-s]'); if (el) openDetail(el.dataset.s); });
+$('#dAsk').addEventListener('click', () => { const sy = D.sym; closeDetail(); ask(`Đánh giá ${sy} theo xu hướng hiện tại, có nên mua không?`); });
+$('#regPill').addEventListener('click', () => setView('trend'));
+$('#btGo').addEventListener('click', runBT);
+$('#btH').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; btH = +b.dataset.h; $$('#btH button').forEach(x => x.classList.toggle('on', x === b)); renderBT(); });
 /* ---- sự kiện ---- */
+const VIEWS = ['board', 'market', 'trend', 'scan'];
 function setView(v) {
   S.view = v;
   $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
   $$('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
-  $('#mainbar').style.display = v === 'scan' ? 'none' : '';
+  $('#mainbar').style.display = v === 'scan' || v === 'trend' ? 'none' : '';
   $('#breadth').style.display = v === 'board' ? '' : 'none';
   $('#q').style.display = $('#book').parentElement.style.display = $('#cnt').style.display = v === 'board' ? '' : 'none';
   if (v === 'market') renderMarket();
   if (v === 'scan') renderScan();
+  if (v === 'trend') loadTrend();
   if (location.hash.slice(1) !== v) history.replaceState(null, '', '#' + v);
 }
 function setEx(ex) {
@@ -704,10 +930,11 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && D.sym) closeDetail();
   if (e.key === '/' && document.activeElement.tagName !== 'INPUT') { e.preventDefault(); setView('board'); $('#q').focus(); }
 });
-window.addEventListener('hashchange', () => { const v = location.hash.slice(1); if (['board', 'market', 'scan'].includes(v)) setView(v); });
+window.addEventListener('hashchange', () => { const v = location.hash.slice(1); if (VIEWS.includes(v)) setView(v); });
 
 setEx(S.ex);
-setView(['board', 'market', 'scan'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'board');
+setView(VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'board');
+loadPill(); setInterval(loadPill, 5 * 60e3);
 connect();
 }
 </script>

@@ -89,6 +89,46 @@
     };
   }
 
-  const api = { sma, ema, rsi, macd, bollinger, analyze };
+  function atr(bars, n = 14) {
+    const o = nulls(bars.length); if (bars.length <= n) return o;
+    const tr = bars.map((b, i) => i ? Math.max(b.h - b.l, Math.abs(b.h - bars[i - 1].c), Math.abs(b.l - bars[i - 1].c)) : b.h - b.l);
+    let a = 0; for (let i = 1; i <= n; i++) a += tr[i]; a /= n; o[n] = a;
+    for (let i = n + 1; i < bars.length; i++) { a = (a * (n - 1) + tr[i]) / n; o[i] = a; }
+    return o;
+  }
+
+  /* ---- Xu hướng thị trường (áp cho VN-Index) ----
+     Điểm -5..+5 = giá so MA20, giá so MA50, MA20 dốc lên/xuống (5 phiên), MACD so tín hiệu, giá so MA200 */
+  const REG = ['Giảm mạnh', 'Giảm', 'Đi ngang', 'Tăng', 'Tăng mạnh'];
+  const regIdx = s => s >= 4 ? 4 : s >= 2 ? 3 : s >= -1 ? 2 : s >= -3 ? 1 : 0;
+  function regimeSeries(bars) {
+    const c = bars.map(b => b.c), ma20 = sma(c, 20), ma50 = sma(c, 50), ma200 = sma(c, 200), h = macd(c).hist;
+    return c.map((p, i) => {
+      if (ma50[i] == null || i < 5 || ma20[i - 5] == null || h[i] == null) return null;
+      let s = (p > ma20[i] ? 1 : -1) + (p > ma50[i] ? 1 : -1) + (ma20[i] > ma20[i - 5] ? 1 : -1) + (h[i] > 0 ? 1 : -1);
+      if (ma200[i] != null) s += p > ma200[i] ? 1 : -1;
+      return s;
+    });
+  }
+  /* ---- Điểm kỹ thuật của từng mã theo từng phiên (để kiểm định) ----
+     ±1 giá/MA20, ±1 giá/MA50, ±1 MACD, +2 vượt đỉnh 20 phiên, −2 thủng đáy 20 phiên */
+  const SB = ['Tiêu cực', 'Trung tính', 'Tích cực'];
+  const sbIdx = s => s >= 2 ? 2 : s <= -2 ? 0 : 1;
+  function stockScoreSeries(bars) {
+    const c = bars.map(b => b.c), ma20 = sma(c, 20), ma50 = sma(c, 50), h = macd(c).hist;
+    return c.map((p, i) => {
+      if (ma50[i] == null || h[i] == null || i < 21) return null;
+      let hi = -Infinity, lo = Infinity;
+      for (let j = i - 20; j < i; j++) { if (bars[j].h > hi) hi = bars[j].h; if (bars[j].l < lo) lo = bars[j].l; }
+      return (p > ma20[i] ? 1 : -1) + (p > ma50[i] ? 1 : -1) + (h[i] > 0 ? 1 : -1) + (p > hi ? 2 : 0) - (p < lo ? 2 : 0);
+    });
+  }
+  function stats(arr) {
+    if (!arr.length) return { n: 0, up: null, avg: null, med: null };
+    const s = arr.slice().sort((a, b) => a - b);
+    return { n: arr.length, up: arr.filter(x => x > 0).length / arr.length * 100, avg: arr.reduce((a, b) => a + b, 0) / arr.length, med: s[s.length >> 1] };
+  }
+
+  const api = { sma, ema, rsi, macd, bollinger, atr, analyze, REG, regIdx, regimeSeries, SB, sbIdx, stockScoreSeries, stats };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.TA = api;
 })(this);
