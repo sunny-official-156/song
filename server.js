@@ -924,8 +924,16 @@ async function dipStudy(top = 150) {
   });
 }
 async function ratiosRaw(sym) {
-  const j = await getJSON(`https://api-finfo.vndirect.com.vn/v4/ratios/latest?where=code:${sym}&order=reportDate&size=500`);
-  return (j.data || []).map(d => ({ code: d.itemCode, name: d.itemName, value: d.value, date: d.reportDate }));
+  // dò các dải mã chỉ tiêu của VNDirect (API bắt buộc lọc theo itemCode)
+  const ranges = [[51001, 51060], [52001, 52030], [53001, 53030], [54001, 54030], [55001, 55020], [56001, 56020], [57001, 57070]];
+  const codes = ranges.flatMap(([a, b]) => Array.from({ length: b - a + 1 }, (_, i) => a + i)), out = [];
+  for (let i = 0; i < codes.length; i += 40) {
+    try {
+      const j = await getJSON(`https://api-finfo.vndirect.com.vn/v4/ratios/latest?filter=itemCode:${codes.slice(i, i + 40).join(',')}&where=code:${sym}&order=reportDate`);
+      for (const d of (j.data || [])) out.push({ code: d.itemCode, name: d.itemName, value: d.value, date: d.reportDate, type: d.ratioType });
+    } catch (e) { out.push({ err: e.message, from: codes[i] }); }
+  }
+  return out;
 }
 
 /* ---------- phân loại cổ phiếu: nên mua / chờ / theo dõi / tránh ---------- */
