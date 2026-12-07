@@ -586,6 +586,70 @@ async function evalCtx() {
   return { idx20, mreg, bt: btc ? btc.v : null };
 }
 
+/* ---------- kế hoạch giao dịch & khuyến nghị cho mã đang nắm giữ ---------- */
+function bizDaysBetween(a, b) {
+  let n = 0; const d = new Date(a + 'T00:00:00Z'), e = new Date(b + 'T00:00:00Z');
+  while (d < e) { d.setUTCDate(d.getUTCDate() + 1); const w = d.getUTCDay(); if (w && w !== 6) n++; }
+  return n;
+}
+async function tradePlan(sym, cost, date) {
+  await getBoard();
+  const s = lastBoard.stocks.find(x => x.s === sym);
+  if (!s) throw new Error(`Không tìm thấy mã ${sym}`);
+  const bars = mergeLive((await history(sym, '1D', 420)).bars, s);
+  const pl = TA.plan(bars, s.ex);
+  if (!pl) throw new Error('Chưa đủ dữ liệu lịch sử');
+  const st = await stockStat(sym).catch(() => null);
+  let secQuad = null, secName = '';
+  try { const sm = cache.get('sectors'); if (sm) { secName = sm.v.names[sm.v.bySym[sym]] || ''; const sc = await sectors(); const x = sc.sectors.find(z => z.name === secName); if (x) secQuad = x.quadLabel; } } catch {}
+  const mr = st ? st.marketRegime : null, sb = st ? st.stockBucket : null;
+  // Mức độ phù hợp để mua mới, có tính bối cảnh thị trường (theo kiểm định)
+  let buyView = 'Chưa nên mua', buyTone = -1;
+  if (pl.trend === 'up' && sb === 2) { buyView = mr != null && mr <= 1 ? 'Có thể mua thăm dò (thị trường đang yếu, tỷ trọng nhỏ)' : 'Có thể mua theo kế hoạch'; buyTone = 1; }
+  else if (pl.trend === 'up') { buyView = 'Chờ điều chỉnh về vùng mua'; buyTone = 0; }
+  else if (pl.trend === 'side' && sb !== 0) { buyView = 'Chỉ mua gần hỗ trợ, tỷ trọng nhỏ'; buyTone = 0; }
+  if (pl.rsi > 75 && buyTone > 0) { buyView = 'Đang quá mua: chờ điều chỉnh rồi mới mua'; buyTone = 0; }
+  const out = { symbol: sym, name: s.n, sector: secName, sectorQuad: secQuad, marketLabel: st && st.marketLabel, stockLabel: st && st.stockLabel, rs20: st && st.rs20, plan: pl, buyView, buyTone };
+
+  if (cost > 0) {
+    const p = pl.price, at = pl.atr, plp = (p / cost - 1) * 100, today = vnDay(Date.now());
+    const d = /^\d{4}-\d{2}-\d{2}$/.test(date || '') ? date : null;
+    const since = d ? bars.filter(b => vnDay(b.t * 1000) >= d) : [];
+    const hc = Math.max(p, ...since.map(b => b.c));
+    const initStop = Math.max(cost - 2 * at, cost * 0.92);
+    const trail = Math.max(initStop, hc - 2.5 * at);
+    const t = pl.tick, rd = x => +(Math.floor(x / t + 1e-6) * t).toFixed(2);
+    const r1 = pl.resistances[0], s1 = pl.supports[0];
+    const why = [];
+    let act, tone;
+    if (p < trail) {
+      act = plp < 0 ? 'Bán cắt lỗ' : 'Bán chốt lời (giá thủng điểm dừng)'; tone = -2;
+      why.push(`Giá ${p.toFixed(2)} đã xuống dưới điểm dừng ${rd(trail).toFixed(2)}${hc > cost ? ` (đỉnh từ lúc mua ${hc.toFixed(2)} trừ 2,5×ATR)` : ' (giá vốn trừ 2×ATR, tối đa −8%)'}.`);
+    } else if (sb === 0 && pl.trend === 'down') {
+      act = 'Giảm tỷ trọng'; tone = -1; why.push('Mã đang trong xu hướng giảm và tín hiệu kỹ thuật tiêu cực.');
+    } else if (mr != null && mr <= 1 && plp < 0 && pl.trend !== 'up') {
+      act = 'Hạ tỷ trọng, giữ chặt điểm dừng'; tone = -1; why.push('Thị trường chung đang giảm, mã chưa có xu hướng tăng và đang lỗ.');
+    } else if (plp >= 15 && (pl.rsi > 70 || (r1 && r1.p - p < at))) {
+      act = 'Chốt lời một phần'; tone = 0; why.push(`Đang lãi ${plp.toFixed(1)}%${pl.rsi > 70 ? `, RSI ${pl.rsi.toFixed(0)} quá mua` : ''}${r1 && r1.p - p < at ? `, giá sát kháng cự ${r1.p.toFixed(2)}` : ''}.`);
+    } else if (pl.trend === 'up' && sb === 2 && plp >= 0 && (mr == null || mr >= 2)) {
+      act = 'Nắm giữ, có thể mua thêm'; tone = 1; why.push('Xu hướng tăng, tín hiệu tích cực và đang có lãi.');
+      if (pl.pull) why.push(`Nếu mua thêm, nên chờ giá về vùng ${pl.pull.lo.toFixed(2)}–${pl.pull.hi.toFixed(2)}; không bình quân giá xuống khi mã đang lỗ.`);
+    } else if (pl.trend === 'up') {
+      act = 'Nắm giữ'; tone = 1; why.push('Xu hướng tăng vẫn còn nguyên.');
+    } else {
+      act = 'Nắm giữ, theo dõi sát'; tone = 0; why.push(pl.trend === 'down' ? 'Xu hướng đang yếu, sẵn sàng bán nếu thủng điểm dừng.' : 'Xu hướng chưa rõ ràng.');
+    }
+    if (st && st.rs20 != null) why.push(`20 phiên qua ${st.rs20 >= 0 ? 'mạnh hơn' : 'yếu hơn'} VN-Index ${Math.abs(st.rs20).toFixed(1)} điểm %.`);
+    if (secQuad) why.push(`Ngành ${secName}: ${secQuad}.`);
+    if (st && st.marketLabel) why.push(`VN-Index đang ở trạng thái ${st.marketLabel}.`);
+    const tp = pl.resistances.filter(x => x.p > p).slice(0, 2).map(x => x.p);
+    const t2Busy = d ? bizDaysBetween(d, today) < 2 : false;
+    if (t2Busy && tone < 0) why.push('Lưu ý: cổ phiếu chưa về tài khoản (chưa đủ T+2), chưa bán được.');
+    out.hold = { cost, date: d, plp, action: act, tone, why, stop: rd(trail), stopPct: (trail / p - 1) * 100, highSince: hc, takeProfit: tp, support: s1 ? s1.p : null, t2: t2Busy };
+  }
+  return out;
+}
+
 /* ---------- chatbot "Hỏi Sóng" ---------- */
 const f2 = x => x == null || !isFinite(x) ? '—' : (+x).toFixed(2);
 const sp = x => x == null || !isFinite(x) ? '—' : (x > 0 ? '+' : '') + x.toFixed(2) + '%';
@@ -604,13 +668,13 @@ function findSyms(q) {
 
 async function stockFacts(sym) {
   const s = lastBoard.stocks.find(x => x.s === sym);
-  const [st, ra, nw] = await Promise.all([stockStat(sym).catch(() => null), ratios(sym).catch(() => ({})), stockNews(sym).catch(() => [])]);
+  const [st, ra, nw, tp] = await Promise.all([stockStat(sym).catch(() => null), ratios(sym).catch(() => ({})), stockNews(sym).catch(() => []), tradePlan(sym).catch(() => null)]);
   const h = await history(sym, '1D', 420).catch(() => null);
   const a = h ? TA.analyze(mergeLive(h.bars, s)) : null;
   const sm = cache.get('sectors'), sec = sm ? sm.v.names[sm.v.bySym[sym]] : '';
   let secInfo = null;
   if (sec) { try { const sc = await sectors(); secInfo = sc.sectors.find(x => x.name === sec) || null; } catch {} }
-  return { s, st, ra, a, nw: nw.slice(0, 5), sec, secInfo };
+  return { s, st, ra, a, nw: nw.slice(0, 5), sec, secInfo, tp };
 }
 
 function stockText({ s, st, ra, a }) {
@@ -636,6 +700,15 @@ function stockText({ s, st, ra, a }) {
   const fu = [];
   if (ra.pe) fu.push(`P/E ${f2(ra.pe)}`); if (ra.pb) fu.push(`P/B ${f2(ra.pb)}`); if (ra.marketCap) fu.push(`vốn hoá ${ty(ra.marketCap)}`); if (ra.divYield) fu.push(`cổ tức ${(ra.divYield * 100).toFixed(1)}%`);
   if (fu.length) L.push('**Cơ bản:** ' + fu.join(', ') + '.');
+  if (x0.tp) {
+    const pl = x0.tp.plan, f = v => v.toFixed(2);
+    const k = [`**Kế hoạch giao dịch tham khảo** (xu hướng ${pl.trendLabel.toLowerCase()}; ${x0.tp.buyView.toLowerCase()}):`];
+    if (pl.pull) k.push(`• Mua khi điều chỉnh về **${f(pl.pull.lo)}–${f(pl.pull.hi)}** (${pl.pull.ref}), cắt lỗ ${f(pl.pull.stop)}, mục tiêu ${f(pl.pull.t1)} / ${f(pl.pull.t2)} (lãi/rủi ro ${pl.pull.rr.toFixed(1)}).`);
+    if (pl.brk) k.push(`• Mua khi vượt **${f(pl.brk.entry)}** (${pl.brk.ref}) kèm khối lượng ≥ ${Math.round(pl.brk.vol).toLocaleString('vi-VN')} CP, cắt lỗ ${f(pl.brk.stop)}, mục tiêu ${f(pl.brk.t1)}.`);
+    if (pl.resistances.length) k.push(`• Vùng bán / chốt lời: ${pl.resistances.map(x => f(x.p)).join(', ')}.`);
+    k.push(...pl.notes.slice(0, 2).map(n => '• ' + n));
+    L.push(k.join('\n'));
+  }
   if (x0.secInfo) L.push(`**Ngành ${x0.sec}:** ${x0.secInfo.quadLabel}${x0.secInfo.rs20 != null ? `, 20 phiên ${x0.secInfo.rs20 >= 0 ? 'mạnh hơn' : 'yếu hơn'} VN-Index ${Math.abs(x0.secInfo.rs20).toFixed(1)} điểm %` : ''}, hôm nay ${sp(x0.secInfo.pct)}${x0.secInfo.flow ? `, dòng tiền bằng ${x0.secInfo.flow.toFixed(1)} lần trung bình 20 phiên` : ''}.`);
   if (x0.nw && x0.nw.length) L.push('**Tin gần đây:**\n' + x0.nw.slice(0, 3).map(n => `• ${n.title} (${n.src}, ${new Date(n.t).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })})`).join('\n'));
   return L.join('\n');
@@ -675,7 +748,7 @@ ${JSON.stringify(ctx).slice(0, 60000)}`,
   } finally { clearTimeout(tm); }
 }
 
-async function chat(q, hist) {
+async function chat(q, hist, port) {
   q = String(q || '').slice(0, 500).trim();
   if (!q) return { text: 'Anh/chị hỏi em về một mã cổ phiếu nhé, ví dụ "FPT có nên mua không?"' };
   await getBoard();
@@ -683,7 +756,10 @@ async function chat(q, hist) {
   const wantMarket = !syms.length || /thi truong|vn-?index|xu huong chung|toan canh/.test(f);
   const mk = await market().catch(() => null);
   const br = wantMarket ? await breadth().catch(() => null) : null;
-  const facts = await Promise.all(syms.map(stockFacts));
+  const wantPort = /danh muc|dang giu|dang nam|cua toi|cua minh|portfolio/.test(f) && Array.isArray(port) && port.length;
+  let portAdv = null;
+  if (wantPort) portAdv = (await Promise.all(port.slice(0, 20).map(h => tradePlan(cleanSym(h.s), +h.p || 0, String(h.d || '').slice(0, 10)).catch(() => null)))).filter(Boolean);
+  const facts = await Promise.all(syms.filter(x => !portAdv).map(stockFacts));
   const tops = /tang manh|giam manh|top|nong|dang chu y|goi y|nen mua ma nao|ma nao/.test(f) && !/nganh/.test(f);
   const wantSec = /nganh|dong tien|nhom|sector|song nganh/.test(f);
   const wantNews = /\btin\b|tin tuc|news|su kien|thong tin moi/.test(f);
@@ -698,7 +774,8 @@ async function chat(q, hist) {
   // Có khoá Claude: để AI trả lời dựa trên dữ liệu
   try {
     const ctx = { thi_truong: mk && { ...mk, series: undefined }, do_rong: br,
-      ma: facts.map(x => ({ bang_gia: x.s, nganh: x.sec, nganh_xu_huong: x.secInfo, phan_tich: x.a, so_voi_thi_truong: x.st, co_ban: x.ra, tin_tuc: x.nw.map(n => ({ tieu_de: n.title, tom_tat: n.desc, nguon: n.src, ngay: new Date(n.t).toISOString().slice(0, 10) })) })),
+      ma: facts.map(x => ({ bang_gia: x.s, ke_hoach_giao_dich: x.tp, nganh: x.sec, nganh_xu_huong: x.secInfo, phan_tich: x.a, so_voi_thi_truong: x.st, co_ban: x.ra, tin_tuc: x.nw.map(n => ({ tieu_de: n.title, tom_tat: n.desc, nguon: n.src, ngay: new Date(n.t).toISOString().slice(0, 10) })) })),
+      danh_muc_nguoi_dung: portAdv && portAdv.map(x => ({ ma: x.symbol, so_luong: (port.find(h => cleanSym(h.s) === x.symbol) || {}).q, gia_von: x.hold && x.hold.cost, lai_lo_pct: x.hold && x.hold.plp, khuyen_nghi: x.hold && x.hold.action, ly_do: x.hold && x.hold.why, diem_dung: x.hold && x.hold.stop, chot_loi: x.hold && x.hold.takeProfit, xu_huong: x.plan.trendLabel })),
       top: topList, nganh: sec && sec.sectors.map(x => ({ ...x, leaders: x.leaders.map(l => l.s) })),
       ma_trong_nganh_manh: picks && picks.rows.slice(0, 15).map(r => ({ ma: r.s, nganh: r.sec, trang_thai_nganh: r.quadLabel, danh_gia: r.verdict, diem: r.score, rs20: r.rs20, chg20: r.chg20, rsi: r.rsi, ky_vong_5p: r.exp5, tin_hieu: r.signals.map(x => x.t) })),
       tin_thi_truong: nws && nws.items.slice(0, 15).map(n => ({ tieu_de: n.title, tom_tat: n.desc, nguon: n.src, ngay: new Date(n.t).toISOString().slice(0, 16) })) };
@@ -717,10 +794,11 @@ async function chat(q, hist) {
     const g = q => sec.sectors.filter(x => x.quad === q).map(x => `${x.name} (${x.leaders.slice(0, 2).map(l => l.s).join(', ')})`);
     parts.push(`**Ngành theo dòng tiền & sức mạnh so với VN-Index:**\n• Dẫn dắt: ${g('lead').join('; ') || '—'}\n• Đang mạnh lên: ${g('improve').join('; ') || '—'}\n• Đang suy yếu: ${g('weak').join('; ') || '—'}\n• Tụt hậu: ${g('lag').join('; ') || '—'}\nNgành nổi bật nhất lúc này: **${sec.sectors[0].name}**, hôm nay ${sp(sec.sectors[0].pct)}${sec.sectors[0].flow ? `, dòng tiền bằng ${sec.sectors[0].flow.toFixed(1)} lần trung bình` : ''}.`);
   }
+  if (portAdv && portAdv.length) parts.push('**Đánh giá danh mục của Anh/chị:**\n' + portAdv.map(x => `• **${x.symbol}**: ${x.hold.action} (lãi/lỗ ${sp(x.hold.plp)}, điểm dừng ${x.hold.stop.toFixed(2)}${x.hold.takeProfit.length ? `, chốt lời quanh ${x.hold.takeProfit.map(v => v.toFixed(2)).join(' / ')}` : ''}). ${x.hold.why[0]}`).join('\n'));
   if (picks && picks.rows.length) parts.push('**Mã nổi bật trong nhóm ngành Dẫn dắt / Đang mạnh lên** (xếp theo kỹ thuật, sức mạnh so với thị trường và kiểm định):\n' + picks.rows.slice(0, 6).map(r => `• **${r.s}** (${r.sec}, ${r.quadLabel}): ${r.verdict}, 1 tháng ${sp(r.chg20)}, RS ${r.rs20 != null ? (r.rs20 > 0 ? '+' : '') + r.rs20.toFixed(1) : '—'}${r.exp5 != null ? `, kỳ vọng 5 phiên ${sp(r.exp5)}` : ''}`).join('\n'));
   if (nws) parts.push('**Tin thị trường mới nhất:**\n' + nws.items.slice(0, 6).map(n => `• ${n.title} (${n.src})`).join('\n'));
-  if (wantMarket && mk && !sec && !nws && (!facts.length || /thi truong|vn-?index/.test(f))) parts.unshift(marketText(mk, br));
-  if (!facts.length && !topList && !sec && !nws && !/thi truong|vn-?index|xu huong|toan canh/.test(f))
+  if (wantMarket && mk && !sec && !nws && !portAdv && (!facts.length || /thi truong|vn-?index/.test(f))) parts.unshift(marketText(mk, br));
+  if (!facts.length && !topList && !sec && !nws && !portAdv && !/thi truong|vn-?index|xu huong|toan canh/.test(f))
     parts.unshift('Em chưa thấy mã cổ phiếu nào trong câu hỏi, nên em tóm tắt thị trường trước nhé. Anh/chị gõ mã 3 chữ cái (ví dụ "HPG có nên mua không?") để em phân tích riêng từng mã.');
   if (!parts.length) return { text: 'Em chưa nhận ra mã cổ phiếu trong câu hỏi. Anh/chị gõ mã 3 chữ cái nhé, ví dụ: "HPG có nên mua không?", "so sánh FPT và CMG", "thị trường hôm nay thế nào?", "mã nào đang tăng mạnh?"' };
   return { text: parts.join('\n\n') + DISC, syms, mode: 'rule' };
@@ -809,6 +887,7 @@ async function handle(req, res) {
     }
     if (p === '/api/market') return json(res, await market());
     if (p === '/api/sectors') return json(res, await sectors());
+    if (p === '/api/plan') return json(res, await tradePlan(cleanSym(q.get('symbol')), parseFloat(q.get('cost')) || 0, String(q.get('date') || '').slice(0, 10)));
     if (p === '/api/sectorpicks') {
       const qs = String(q.get('quad') || 'lead,improve').split(',').filter(x => ['lead', 'improve', 'weak', 'lag'].includes(x));
       return json(res, await sectorPicks(qs.length ? qs : ['lead', 'improve']));
@@ -831,7 +910,7 @@ async function handle(req, res) {
     if (p === '/api/chat' && req.method === 'POST') {
       let body = ''; for await (const ch of req) { body += ch; if (body.length > 20000) break; }
       let j = {}; try { j = JSON.parse(body); } catch {}
-      return json(res, await chat(j.q, j.history));
+      return json(res, await chat(j.q, j.history, j.portfolio));
     }
     if (p === '/api/health') return json(res, { ok: true, session: inSession(), lastBoard: lastBoard && lastBoard.t, src: lastBoard && lastBoard.src, ai: !!process.env.ANTHROPIC_API_KEY });
 

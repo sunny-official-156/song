@@ -161,6 +161,7 @@ textarea{width:100%;min-height:90px;background:var(--bg);border:1px solid var(--
         <span class="mut" style="font-size:12px">Mua thêm cùng mã sẽ tự tính lại giá vốn bình quân.</span>
       </form>
     </div>
+    <div class="card" id="pfAdv" hidden style="margin-top:12px"></div>
     <div class="card scroll" style="margin-top:12px"><table class="st-tbl" id="pfTbl"></table></div>
     <div class="tops" style="margin-top:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr))">
       <div class="card"><h3>Tỷ trọng theo ngành</h3><div id="pfSec"><span class="mut">Chưa có mã nào.</span></div></div>
@@ -355,6 +356,10 @@ textarea{width:100%;min-height:90px;background:var(--bg);border:1px solid var(--
 .links a:hover{border-color:var(--acc)}
 .kv3{grid-template-columns:repeat(3,minmax(0,1fr) auto);column-gap:18px}@media(max-width:600px){.kv3{grid-template-columns:1fr auto}}
 .note{font-size:12px;color:var(--mut);margin-top:8px}
+.plan{width:100%;font-size:13px;margin:6px 0}.plan td{padding:7px 8px;border-bottom:1px solid var(--ln);vertical-align:top}.plan td:first-child{color:var(--mut);width:34%}
+.plan b{font-size:15px}.lvl{display:inline-block;padding:2px 8px;border-radius:6px;margin:2px 4px 2px 0;font-size:12px;background:var(--pn2)}
+.act{border-radius:10px;padding:10px 12px;margin:8px 0}.act>b{font-size:17px;display:block}.act.t1{background:rgba(30,212,124,.12)}.act.t0{background:rgba(243,200,69,.12)}.act.t-1,.act.t-2{background:rgba(255,79,95,.13)}
+.act ul{margin:6px 0 0;padding-left:18px}
 </style>
 <div id="toasts" aria-live="polite"></div>
 <div id="scrim" hidden></div>
@@ -376,6 +381,7 @@ textarea{width:100%;min-height:90px;background:var(--bg);border:1px solid var(--
       <div class="ch" id="cRsi"><span class="lb">RSI 14</span></div>
       <div class="ch" id="cMacd"><span class="lb">MACD 12·26·9</span></div>
       <div class="card" id="dTech" style="margin-top:12px"></div>
+      <div class="card" id="dPlan" style="margin-top:12px"></div>
       <div class="card" id="dTrend" style="margin-top:12px"></div>
       <div class="card" id="dNews" style="margin-top:12px"></div>
     </div>
@@ -416,7 +422,7 @@ textarea{width:100%;min-height:90px;background:var(--bg);border:1px solid var(--
 <div id="chat" hidden role="dialog" aria-label="Chatbot Hỏi Sóng">
   <div class="chh"><b>Hỏi Sóng</b><small id="chatMode">trả lời bằng dữ liệu thời gian thực</small><button class="x" id="chatX" title="Đóng" style="width:36px;height:36px">✕</button></div>
   <div id="chatLog"></div>
-  <div class="chs" id="chatSug"><button>Thị trường hôm nay thế nào?</button><button>FPT có nên mua không?</button><button>So sánh HPG và HSG</button><button>Ngành nào đang chạy?</button><button>Nên chọn mã nào trong ngành mạnh?</button><button>Tin tức thị trường hôm nay</button><button>Mã nào đang tăng mạnh?</button><button>VCB đang yếu hay mạnh hơn thị trường?</button></div>
+  <div class="chs" id="chatSug"><button>Thị trường hôm nay thế nào?</button><button>FPT có nên mua không?</button><button>So sánh HPG và HSG</button><button>Đánh giá danh mục của tôi</button><button>Điểm mua FPT ở đâu?</button><button>Ngành nào đang chạy?</button><button>Nên chọn mã nào trong ngành mạnh?</button><button>Tin tức thị trường hôm nay</button><button>Mã nào đang tăng mạnh?</button><button>VCB đang yếu hay mạnh hơn thị trường?</button></div>
   <form id="chatF"><input id="chatQ" placeholder="Hỏi về một mã, ví dụ: MWG có nên mua?" autocomplete="off" maxlength="500"><button class="btn" type="submit">Gửi</button></form>
 </div>
 
@@ -645,7 +651,9 @@ function openDetail(sym) {
   $('#dAsk').hidden = isIdx(sym); $('#dPf').hidden = isIdx(sym);
   { const s0 = S.map.get(sym), h0 = PF.list.find(x => x.s === sym); $('#dPfP').value = s0 ? (s0.last || s0.ref).toFixed(2) : ''; $('#dPfQ').value = ''; $('#dAlV').value = ''; $('#dPfMsg').textContent = h0 ? `Đang nắm giữ ${VN(h0.q)} cổ phiếu, giá vốn ${h0.p.toFixed(2)}` : ''; }
   $('#dNews').innerHTML = isIdx(sym) ? '' : '<h3>Tin tức liên quan</h3><span class="mut">Đang tải…</span>';
-  liveDetail(); loadChart(); loadRatios(sym); loadTech(sym); if (!isIdx(sym)) { loadStockStat(sym); loadStockNews(sym); }
+  $('#dPlan').innerHTML = isIdx(sym) ? '' : '<h3>Kế hoạch giao dịch tham khảo</h3><span class="mut">Đang tính vùng mua, cắt lỗ, mục tiêu…</span>';
+  D.plan = null; D.lines = [];
+  liveDetail(); loadChart(); loadRatios(sym); loadTech(sym); if (!isIdx(sym)) { loadStockStat(sym); loadStockNews(sym); loadPlan(sym); }
   clearInterval(D.timer);
   D.timer = setInterval(() => { if (D.res !== '1D' && S.board && S.board.session) loadChart(true); }, 30000);
 }
@@ -749,6 +757,7 @@ function drawChart(keep) {
   D.ser.rsi.setData(line(bars, r));
   D.ser.mh.setData(bars.map((b, i) => m.hist[i] == null ? { time: T(b.t) } : { time: T(b.t), value: m.hist[i], color: m.hist[i] >= 0 ? 'rgba(30,212,124,.6)' : 'rgba(255,79,95,.6)' }));
   D.ser.ml.setData(line(bars, m.macd)); D.ser.ms.setData(line(bars, m.signal));
+  if (!keep) { D.lines = []; planLines(); }
   if (!keep) {
     const n = bars.length, show = D.res === '1D' ? 160 : 180;
     D.charts[0].timeScale().setVisibleLogicalRange({ from: Math.max(0, n - show), to: n + 3 });
@@ -980,7 +989,7 @@ async function ask(q) {
   openChat(); addMsg('u', esc(q)); $('#chatQ').value = '';
   const w = addMsg('b wait', 'Đang phân tích số liệu…');
   try {
-    const r = await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ q, history: CH.hist.slice(-6) }) }).then(r => r.json());
+    const r = await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ q, history: CH.hist.slice(-6), portfolio: PF.list }) }).then(r => r.json());
     if (r.error) throw new Error(r.error);
     w.className = 'msg b'; w.innerHTML = md(r.text);
     $('#chatMode').textContent = r.mode === 'ai' ? 'AI Claude · dữ liệu thời gian thực' : 'trả lời bằng dữ liệu thời gian thực';
@@ -1122,6 +1131,45 @@ $('#scFind').addEventListener('submit', async e => {
 });
 $('#scQ').addEventListener('input', e => { S.scanQ = e.target.value.trim(); if (!S.scanQ) S.picked = null; if (S.scan) renderScan(); });
 
+
+/* ---- kế hoạch giao dịch ---- */
+const f2 = x => x == null ? '—' : (+x).toFixed(2);
+const TONEC = { 1: 'up', 0: 'rf', '-1': 'dn', '-2': 'dn' };
+function holdBox(h) {
+  return `<div class="act t${h.tone}"><span class="mut" style="font-size:12px">Khuyến nghị cho mã đang nắm giữ (giá vốn ${f2(h.cost)}, ${h.plp >= 0 ? 'lãi' : 'lỗ'} ${pc(h.plp)})</span>
+    <b class="${TONEC[h.tone]}">${esc(h.action)}</b>
+    <div style="font-size:13px;margin-top:4px">Điểm dừng lỗ/chốt lời động: <b style="font-size:13px" class="dn">${f2(h.stop)}</b> (${pc(h.stopPct)})${h.takeProfit.length ? ` · Chốt lời từng phần quanh: ${h.takeProfit.map(v => `<b style="font-size:13px" class="up">${f2(v)}</b>`).join(' / ')}` : ''}</div>
+    <ul>${h.why.map(w => `<li>${esc(w)}</li>`).join('')}</ul></div>`;
+}
+async function loadPlan(sym) {
+  const box = $('#dPlan'), h = PF.list.find(x => x.s === sym);
+  try {
+    const r = await fetch(`/api/plan?symbol=${encodeURIComponent(sym)}${h ? `&cost=${h.p}&date=${h.d}` : ''}`).then(r => r.json());
+    if (sym !== D.sym) return; if (r.error) throw new Error(r.error);
+    D.plan = r.plan; planLines();
+    const pl = r.plan, pu = pl.pull, bk = pl.brk;
+    box.innerHTML = `<h3>Kế hoạch giao dịch tham khảo</h3>
+      ${r.hold ? holdBox(r.hold) : ''}
+      <div class="vbig ${TONEC[r.buyTone]}" style="font-size:16px">Mua mới: ${esc(r.buyView)} <span class="mut" style="font-size:12px;font-weight:500">· xu hướng ${esc(pl.trendLabel.toLowerCase())}</span></div>
+      <table class="plan">
+        ${pu ? `<tr><td>① Mua khi điều chỉnh về</td><td><b class="up">${f2(pu.lo)} – ${f2(pu.hi)}</b> <span class="mut">(${esc(pu.ref)}, cách giá ${pc(pu.dist)})</span><br>Cắt lỗ <b class="dn" style="font-size:13px">${f2(pu.stop)}</b> (−${pu.risk.toFixed(1)}%) · Mục tiêu <b style="font-size:13px" class="rf">${f2(pu.t1)}</b> / <b style="font-size:13px" class="rf">${f2(pu.t2)}</b> · Lãi/rủi ro <b style="font-size:13px">${pu.rr.toFixed(1)}</b></td></tr>` : ''}
+        ${bk ? `<tr><td>② Mua khi vượt</td><td><b style="color:var(--acc)">${f2(bk.entry)}</b> <span class="mut">(${esc(bk.ref)}, cách giá ${pc(bk.dist)})</span> kèm khối lượng ≥ ${V(bk.vol)} CP<br>Cắt lỗ <b class="dn" style="font-size:13px">${f2(bk.stop)}</b> (−${bk.risk.toFixed(1)}%) · Mục tiêu <b style="font-size:13px" class="rf">${f2(bk.t1)}</b> / <b style="font-size:13px" class="rf">${f2(bk.t2)}</b> · Lãi/rủi ro <b style="font-size:13px">${bk.rr.toFixed(1)}</b></td></tr>` : ''}
+        <tr><td>Hỗ trợ (vùng mua)</td><td>${pl.supports.map(x => `<span class="lvl up">${f2(x.p)} · ${esc(x.src)}</span>`).join('') || '—'}</td></tr>
+        <tr><td>Kháng cự (vùng bán)</td><td>${pl.resistances.map(x => `<span class="lvl dn">${f2(x.p)} · ${esc(x.src)}</span>`).join('') || '<span class="mut">Không có kháng cự gần, giá ở vùng cao nhất</span>'}</td></tr>
+      </table>
+      <ul style="margin:6px 0 0;padding-left:18px">${pl.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>
+      <div class="note">Các mức được tính tự động từ đỉnh/đáy cũ, MA20/MA50 và biên độ dao động (ATR), có làm tròn theo bước giá. Trên biểu đồ ngày: vạch xanh lá là vùng mua, xanh dương là điểm vượt, đỏ là cắt lỗ, vàng là mục tiêu. Chỉ để tham khảo, không phải khuyến nghị đầu tư.</div>`;
+  } catch (e) { if (sym === D.sym) box.innerHTML = '<h3>Kế hoạch giao dịch tham khảo</h3><span class="mut">Không tính được: ' + esc(e.message) + '</span>'; }
+}
+function planLines() {
+  const c = D.ser && D.ser.c, pl = D.plan; if (!c || !pl) return;
+  (D.lines || []).forEach(l => { try { c.removePriceLine(l); } catch {} });
+  const add = (price, color, title, style = 2) => { try { D.lines.push(c.createPriceLine({ price, color, lineWidth: 1, lineStyle: style, axisLabelVisible: true, title })); } catch {} };
+  D.lines = [];
+  if (pl.pull) { add(pl.pull.hi, '#1ed47c', 'Vùng mua'); add(pl.pull.lo, '#1ed47c', ''); add(pl.pull.stop, '#ff4f5f', 'Cắt lỗ'); add(pl.pull.t1, '#f3c845', 'Mục tiêu 1'); add(pl.pull.t2, '#f3c845', 'Mục tiêu 2'); }
+  if (pl.brk) add(pl.brk.entry, '#4c9dff', 'Mua khi vượt', 0);
+  const h = PF.list.find(x => x.s === D.sym); if (h) add(h.p, '#d36bff', 'Giá vốn', 1);
+}
 /* ---- danh mục ---- */
 const PF = { list: store.get('port', []), meta: {}, warned: {} };
 const pfSave = () => store.set('port', PF.list);
@@ -1142,8 +1190,9 @@ async function pfLoadMeta(only) {
   await Promise.all(syms.map(async sym => {
     const m = PF.meta[sym]; if (!only && m && Date.now() - m.t < 5 * 60e3) return;
     try {
-      const [a, st] = await Promise.all([fetch('/api/analyze?symbol=' + sym).then(r => r.json()), fetch('/api/stockstat?symbol=' + sym).then(r => r.json())]);
-      PF.meta[sym] = { a: a.error ? null : a, st: st.error ? null : st, t: Date.now() };
+      const h = PF.list.find(x => x.s === sym);
+      const [a, pl] = await Promise.all([fetch('/api/analyze?symbol=' + sym).then(r => r.json()), fetch(`/api/plan?symbol=${sym}&cost=${h ? h.p : 0}&date=${h ? h.d : ''}`).then(r => r.json())]);
+      PF.meta[sym] = { a: a.error ? null : a, pl: pl.error ? null : pl, t: Date.now() };
     } catch {}
   }));
   if (S.view === 'port') renderPF();
@@ -1165,19 +1214,38 @@ function renderPF() {
     ['So với VN-Index hôm nay', ix ? pc(dayPct - ix.pct) : '—', ix ? sg(dayPct - ix.pct) : '', ix ? 'VN-Index ' + pc(ix.pct) : ''],
   ].map(([k, v, c, sub]) => `<div class="tile"><small>${k}</small><b class="${c}">${v}</b>${sub ? `<span class="${c}">${sub}</span>` : ''}</div>`).join('');
   $('#pfMsg').textContent = PF.list.length ? `· ${PF.list.length} mã` : '';
-  $('#pfTbl').innerHTML = PF.list.length ? '<thead><tr><th>Mã</th><th>KL</th><th>Giá vốn</th><th>Giá</th><th>Hôm nay</th><th>Giá trị</th><th>Lãi/lỗ</th><th>Tỷ trọng</th><th>Cắt lỗ</th><th style="text-align:left">Đánh giá & lưu ý</th><th></th></tr></thead><tbody>' +
+  // đánh giá tổng thể
+  const adv = rows.map(r => r.m.pl && r.m.pl.hold ? { s: r.h.s, ...r.m.pl.hold, w: T.val ? r.val / T.val : 0 } : null).filter(Boolean);
+  if (adv.length) {
+    const urgent = adv.filter(x => x.tone <= -1).sort((a, b) => a.tone - b.tone), good = adv.filter(x => x.tone >= 1), tp = adv.filter(x => x.action.startsWith('Chốt lời'));
+    const wDown = adv.filter(x => x.tone <= -1).reduce((a, x) => a + x.w, 0);
+    const health = wDown > 0.5 ? ['Danh mục đang rủi ro cao', 'dn'] : wDown > 0.2 ? ['Danh mục cần chú ý', 'rf'] : ['Danh mục khá ổn', 'up'];
+    $('#pfAdv').hidden = false;
+    $('#pfAdv').innerHTML = `<h3>Đánh giá danh mục <button class="del" id="pfAsk" style="float:right">Hỏi Sóng về danh mục</button></h3>
+      <div class="vbig ${health[1]}">${health[0]}</div>
+      <div style="font-size:13px;margin-bottom:6px">${(wDown * 100).toFixed(0)}% giá trị danh mục nằm ở các mã cần giảm/bán · ${good.length} mã nên nắm giữ · ${tp.length} mã có thể chốt lời một phần</div>
+      ${urgent.length ? `<div><b style="font-size:13px">Cần xử lý trước:</b> ${urgent.map(x => `<span class="warn" data-s="${esc(x.s)}" style="cursor:pointer">${esc(x.s)}: ${esc(x.action)}${x.t2 ? ' (chưa về T+2)' : ''}</span>`).join('')}</div>` : ''}
+      ${tp.length ? `<div style="margin-top:4px"><b style="font-size:13px">Cân nhắc chốt lời:</b> ${tp.map(x => `<span class="warn g" data-s="${esc(x.s)}" style="cursor:pointer">${esc(x.s)} ${pc(x.plp)}</span>`).join('')}</div>` : ''}
+      <div class="note">Khuyến nghị dựa trên xu hướng, điểm dừng lỗ động (theo giá vốn và đỉnh từ lúc mua), sức mạnh so với thị trường, ngành và trạng thái VN-Index. Bấm vào từng mã để xem lý do và kế hoạch chi tiết. Chỉ để tham khảo, không phải khuyến nghị đầu tư.</div>`;
+  } else $('#pfAdv').hidden = true;
+  $('#pfTbl').innerHTML = PF.list.length ? '<thead><tr><th>Mã</th><th>KL</th><th>Giá vốn</th><th>Giá</th><th>Hôm nay</th><th>Giá trị</th><th>Lãi/lỗ</th><th>Tỷ trọng</th><th>Điểm dừng</th><th>Chốt lời</th><th style="text-align:left">Khuyến nghị & lưu ý</th><th></th></tr></thead><tbody>' +
     rows.map(r => {
-      const st = r.m.st, a = r.m.a, w = [];
-      if (st && st.stop && r.px < st.stop) w.push('<span class="warn">Thủng cắt lỗ</span>');
+      const ho = r.m.pl && r.m.pl.hold, a = r.m.a, w = [];
+      const st = ho ? { stop: ho.stop } : null;
+      if (ho && r.px < ho.stop) w.push('<span class="warn">Thủng điểm dừng</span>');
       if (r.plp <= -7) w.push('<span class="warn">Lỗ trên 7%</span>');
-      if (r.plp >= 15) w.push('<span class="warn g">Lãi trên 15%: cân nhắc chốt bớt</span>');
       if (bizDays(r.h.d, today()) < 2) w.push('<span class="warn y">Chưa về T+2</span>');
-      if (st && st.tone < 0) w.push(`<span class="warn">${esc(st.action.split(':')[0])}</span>`);
+      if (ho) {
+        const broke = r.s && r.s.last > 0 && r.px < ho.stop && ho.tone > -2;
+        w.unshift(broke ? `<b class="dn">Giá vừa thủng điểm dừng: cân nhắc bán</b><br><span class="mut" style="font-size:12px">Giá ${P(r.px)} < điểm dừng ${ho.stop.toFixed(2)}</span><br>`
+          : `<b class="${TONEC[ho.tone]}">${esc(ho.action)}</b><br><span class="mut" style="font-size:12px">${esc(ho.why[0])}</span><br>`);
+      }
       return `<tr data-s="${esc(r.h.s)}" style="cursor:pointer"><td><b class="${r.s ? cl(r.s, r.s.last) : ''}">${esc(r.h.s)}</b></td><td>${VN(r.h.q)}</td><td>${r.h.p.toFixed(2)}</td>
         <td class="${r.s ? cl(r.s, r.s.last) : ''}">${P(r.px)}</td><td class="${r.s ? sg(r.s.pct) : ''}">${r.s && r.s.last ? pc(r.s.pct) : '—'}</td>
         <td>${VN(r.val)}</td><td class="${sg(r.pl)}">${r.pl >= 0 ? '+' : ''}${VN(r.pl)}<small>${pc(r.plp)}</small></td>
-        <td>${T.val ? (r.val / T.val * 100).toFixed(1) + '%' : '—'}</td><td>${st && st.stop ? st.stop.toFixed(2) : '—'}</td>
-        <td style="text-align:left;white-space:normal;font-weight:400">${a ? `<span class="vd ${a.score >= 2 ? 'up' : a.score <= -2 ? 'dn' : 'rf'}">${esc(a.verdict)}</span> ` : '<span class="mut">đang tải…</span> '}${w.join('')}</td>
+        <td>${T.val ? (r.val / T.val * 100).toFixed(1) + '%' : '—'}</td><td class="dn">${st && st.stop ? st.stop.toFixed(2) : '—'}</td>
+        <td class="up">${ho && ho.takeProfit.length ? ho.takeProfit.map(v => v.toFixed(2)).join('<br>') : '—'}</td>
+        <td style="text-align:left;white-space:normal;font-weight:400;min-width:260px">${ho ? '' : '<span class="mut">đang phân tích…</span> '}${w.join('')}${a ? ` <span class="mut" style="font-size:12px">· kỹ thuật: ${esc(a.verdict)}</span>` : ''}</td>
         <td><button class="del" data-del="${esc(r.h.s)}" title="Xoá khỏi danh mục">Xoá</button></td></tr>`;
     }).join('') + '</tbody>' : '<tbody><tr><td class="mut">Chưa có mã nào. Nhập mã, số lượng, giá vốn ở trên hoặc bấm vào một mã bất kỳ rồi chọn “Thêm vào danh mục”.</td></tr></tbody>';
   // tỷ trọng ngành
@@ -1191,8 +1259,9 @@ function renderPF() {
 function pfStopCheck() {
   for (const h of PF.list) {
     const s = S.map.get(h.s), m = PF.meta[h.s], k = h.s + today();
-    if (!s || !(s.last > 0) || !m || !m.st || !m.st.stop || PF.warned[k]) continue;
-    if (s.last < m.st.stop) { PF.warned[k] = 1; notify(`${h.s} thủng điểm cắt lỗ`, `Giá ${P(s.last)} < cắt lỗ ${m.st.stop.toFixed(2)}`, 'dn', h.s); }
+    const stp = m && m.pl && m.pl.hold && m.pl.hold.stop;
+    if (!s || !(s.last > 0) || !stp || PF.warned[k]) continue;
+    if (s.last < stp) { PF.warned[k] = 1; notify(`${h.s} thủng điểm dừng`, `Giá ${P(s.last)} < điểm dừng ${stp.toFixed(2)}`, 'dn', h.s); }
   }
 }
 $('#pfForm').addEventListener('submit', e => {
@@ -1205,6 +1274,7 @@ $('#pfTbl').addEventListener('click', e => {
   if (d) { if (d.dataset.c) { PF.list = PF.list.filter(x => x.s !== d.dataset.del); pfSave(); renderPF(); } else { d.dataset.c = 1; d.textContent = 'Chắc chưa?'; setTimeout(() => { if (d.isConnected) { delete d.dataset.c; d.textContent = 'Xoá'; } }, 3000); } return; }
   const tr = e.target.closest('tr[data-s]'); if (tr) openDetail(tr.dataset.s);
 });
+$('#pfAdv').addEventListener('click', e => { if (e.target.id === 'pfAsk') return ask('Đánh giá danh mục của tôi và nên làm gì với từng mã?'); const x = e.target.closest('[data-s]'); if (x) openDetail(x.dataset.s); });
 $('#pfCopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#pfJson').value); $('#pfJmsg').textContent = 'Đã sao chép'; } catch { $('#pfJson').select(); $('#pfJmsg').textContent = 'Hãy bấm Ctrl+C để sao chép'; } });
 $('#pfImport').addEventListener('click', () => {
   try {
@@ -1265,7 +1335,7 @@ $('#alList').addEventListener('click', e => {
   else if (sy) openDetail(sy.dataset.s);
 });
 $('#notifBtn').addEventListener('click', async () => { try { await Notification.requestPermission(); } catch {} renderAlerts(); });
-$('#dPfForm').addEventListener('submit', e => { e.preventDefault(); $('#dPfMsg').textContent = pfAdd(D.sym, $('#dPfQ').value, $('#dPfP').value); });
+$('#dPfForm').addEventListener('submit', e => { e.preventDefault(); $('#dPfMsg').textContent = pfAdd(D.sym, $('#dPfQ').value, $('#dPfP').value); loadPlan(D.sym); });
 $('#dAlForm').addEventListener('submit', e => { e.preventDefault(); $('#dPfMsg').textContent = alAdd(D.sym, $('#dAlT').value, $('#dAlV').value); });
 setInterval(() => { if (PF.list.length) pfLoadMeta(); }, 5 * 60e3);
 /* ---- sự kiện ---- */

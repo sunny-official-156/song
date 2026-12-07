@@ -129,6 +129,81 @@
     return { n: arr.length, up: arr.filter(x => x > 0).length / arr.length * 100, avg: arr.reduce((a, b) => a + b, 0) / arr.length, med: s[s.length >> 1] };
   }
 
-  const api = { sma, ema, rsi, macd, bollinger, atr, analyze, REG, regIdx, regimeSeries, SB, sbIdx, stockScoreSeries, stats };
+  /* ---- Kế hoạch giao dịch theo kỹ thuật ----
+     Hỗ trợ/kháng cự = đỉnh/đáy cục bộ (gộp các mức gần nhau trong 0,6×ATR) + MA20/MA50 + đỉnh 52 tuần */
+  function tickOf(p, ex) { return ex && ex !== 'HOSE' ? 0.1 : p < 10 ? 0.01 : p < 50 ? 0.05 : 0.1; }
+  const rDown = (p, t) => +(Math.floor(p / t + 1e-6) * t).toFixed(2);
+  const rUp = (p, t) => +(Math.ceil(p / t - 1e-6) * t).toFixed(2);
+  function pivots(bars, k = 3, look = 160) {
+    const n = bars.length, lows = [], highs = [];
+    for (let i = Math.max(k, n - look); i < n - k; i++) {
+      let L = true, Hh = true;
+      for (let j = i - k; j <= i + k; j++) { if (bars[j].l < bars[i].l) L = false; if (bars[j].h > bars[i].h) Hh = false; }
+      if (L) lows.push({ p: bars[i].l, i, src: 'đáy cũ' }); if (Hh) highs.push({ p: bars[i].h, i, src: 'đỉnh cũ' });
+    }
+    return { lows, highs };
+  }
+  function cluster(lv, tol) {
+    const s = lv.slice().sort((a, b) => a.p - b.p), out = [];
+    for (const x of s) {
+      const g = out[out.length - 1];
+      if (g && x.p - g.hiP <= tol) { g.n++; g.sum += x.p; g.hiP = x.p; g.last = Math.max(g.last, x.i || 0); if (x.src !== 'đáy cũ' && x.src !== 'đỉnh cũ') g.src = x.src; }
+      else out.push({ n: 1, sum: x.p, hiP: x.p, last: x.i || 0, src: x.src });
+    }
+    return out.map(g => ({ p: g.sum / g.n, n: g.n, src: g.src, last: g.last }));
+  }
+  function plan(bars, ex) {
+    if (!bars || bars.length < 60) return null;
+    const c = bars.map(b => b.c), i = c.length - 1, p = c[i];
+    const m20 = sma(c, 20)[i], m50 = sma(c, 50)[i], at = atr(bars)[i], r = rsi(c)[i];
+    if (!at) return null;
+    const t = tickOf(p, ex), tol = 0.6 * at;
+    const pv = pivots(bars);
+    const supRaw = pv.lows.filter(x => x.p < p - 0.15 * at);
+    if (m20 < p) supRaw.push({ p: m20, i, src: 'MA20' }); if (m50 && m50 < p) supRaw.push({ p: m50, i, src: 'MA50' });
+    const resRaw = pv.highs.filter(x => x.p > p + 0.15 * at);
+    const hi52 = Math.max(...bars.slice(-250).map(b => b.h));
+    if (hi52 > p + 0.15 * at) resRaw.push({ p: hi52, i, src: 'đỉnh 52 tuần' });
+    if (m20 > p) resRaw.push({ p: m20, i, src: 'MA20' }); if (m50 && m50 > p) resRaw.push({ p: m50, i, src: 'MA50' });
+    const sup = cluster(supRaw, tol).sort((a, b) => b.p - a.p), res = cluster(resRaw, tol).sort((a, b) => a.p - b.p);
+    const trend = p > m20 && m20 > m50 ? 'up' : p < m20 && m20 < m50 ? 'down' : 'side';
+    const vols = bars.slice(-21, -1).map(b => b.v), avgV = vols.reduce((a, b) => a + b, 0) / (vols.length || 1);
+    const after = (lv, x) => lv.filter(v => v.p > x).sort((a, b) => a.p - b.p);
+    const mkTargets = (entry, stop) => {
+      const risk = entry - stop, up = after(res, entry + 0.8 * risk);
+      const t1 = up[0] ? up[0].p : entry + 2 * risk;
+      const t2 = up.find(v => v.p > t1 + 0.5 * at)?.p || Math.max(t1 + risk, entry + 3 * risk);
+      return { t1: rDown(t1, t), t2: rDown(t2, t), rr: (t1 - entry) / risk };
+    };
+    // 1) mua khi điều chỉnh về hỗ trợ gần nhất (trong khoảng 0,2–3 ATR dưới giá)
+    let pull = null;
+    const s1 = sup.find(s => p - s.p >= 0.2 * at && p - s.p <= 3 * at) || sup[0];
+    if (s1) {
+      const lo = rUp(s1.p, t), hi = rDown(Math.min(s1.p + 0.5 * at, p), t), entry = (lo + hi) / 2;
+      const stop = rDown(Math.max(s1.p - at, entry * 0.92), t);
+      pull = { lo, hi, ref: s1.src, stop, risk: (entry - stop) / entry * 100, dist: (hi / p - 1) * 100, ...mkTargets(entry, stop) };
+    }
+    // 2) mua khi vượt kháng cự gần nhất kèm khối lượng lớn
+    let brk = null;
+    const r1 = res[0];
+    if (r1 && r1.p - p <= 4 * at) {
+      const entry = rUp(r1.p + 0.1 * at, t), stop = rDown(Math.max(r1.p - 1.5 * at, entry * 0.93), t);
+      brk = { entry, ref: r1.src, stop, risk: (entry - stop) / entry * 100, dist: (entry / p - 1) * 100, vol: avgV * 1.5, ...mkTargets(entry, stop) };
+    }
+    const notes = [];
+    if (trend === 'up') notes.push('Xu hướng tăng (giá > MA20 > MA50): ưu tiên mua khi giá điều chỉnh về vùng hỗ trợ, hoặc khi vượt kháng cự kèm khối lượng lớn.');
+    else if (trend === 'down') notes.push(`Xu hướng giảm (giá < MA20 < MA50): chưa nên mua mới. Tín hiệu xác nhận đảo chiều là giá đóng cửa trên MA20 (${m20.toFixed(2)})${m50 ? ` và sau đó trên MA50 (${m50.toFixed(2)})` : ''}.`);
+    else notes.push('Xu hướng chưa rõ: nếu mua thì mua gần hỗ trợ, bán bớt gần kháng cự, giữ tỷ trọng nhỏ.');
+    if (r > 75) notes.push(`RSI ${r.toFixed(0)}: đang quá mua, tránh mua đuổi, nên chờ điều chỉnh.`);
+    else if (r < 30) notes.push(`RSI ${r.toFixed(0)}: đang quá bán, có thể có nhịp hồi nhưng chưa phải tín hiệu đảo chiều.`);
+    if (pull && pull.rr < 1.5) notes.push('Tỷ lệ lãi/rủi ro của điểm mua điều chỉnh thấp (< 1,5): kháng cự phía trên khá gần.');
+    return {
+      price: p, ex, tick: t, trend, trendLabel: { up: 'Tăng', side: 'Đi ngang', down: 'Giảm' }[trend], ma20: m20, ma50: m50, atr: at, rsi: r, avgVol20: avgV,
+      supports: sup.slice(0, 3).map(s => ({ p: rDown(s.p, t), src: s.src, n: s.n })), resistances: res.slice(0, 3).map(s => ({ p: rDown(s.p, t), src: s.src, n: s.n })),
+      pull, brk, notes,
+    };
+  }
+
+  const api = { sma, ema, rsi, macd, bollinger, atr, analyze, plan, tickOf, REG, regIdx, regimeSeries, SB, sbIdx, stockScoreSeries, stats };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.TA = api;
 })(this);
