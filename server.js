@@ -239,8 +239,22 @@ async function history(sym, res, days) {
 }
 
 // Ghép giá đang khớp vào nến ngày để chỉ báo phản ánh phiên hiện tại
+// Giá lịch sử (DNSE) có thể đã được điều chỉnh trước cho chia cổ tức/phát hành thêm, trong khi bảng điện chưa.
+// Nếu giá tham chiếu hôm nay lệch giá đóng cửa phiên trước > 2% → quy đổi lịch sử về thang giá bảng điện.
+function alignToBoard(bars, s) {
+  if (!s || !(s.ref > 0) || bars.length < 2) return bars;
+  const today = vnDay(Date.now());
+  let j = bars.length - 1; if (vnDay(bars[j].t * 1000) === today) j--;
+  if (j < 0) return bars;
+  const prev = bars[j], k = s.ref / prev.c;
+  if (!(Math.abs(k - 1) > 0.02)) return bars;
+  const gapDays = (Date.parse(today + 'T00:00:00Z') - Date.parse(vnDay(prev.t * 1000) + 'T00:00:00Z')) / 86400e3;
+  if (gapDays > 5) return bars;                         // lịch sử bị thiếu phiên: không tự quy đổi
+  return bars.map(b => ({ ...b, o: b.o * k, h: b.h * k, l: b.l * k, c: b.c * k, v: b.v / k, adj: k }));
+}
 function mergeLive(bars, s) {
   if (!s || !(s.last > 0) || !(s.vol > 0) || !bars.length) return bars;
+  bars = alignToBoard(bars, s);
   const out = bars.slice(), today = vnDay(Date.now()), lb = out[out.length - 1];
   if (vnDay(lb.t * 1000) === today) {
     out[out.length - 1] = { ...lb, c: s.last, h: Math.max(lb.h, s.high || s.last), l: Math.min(lb.l, s.low || s.last), v: Math.max(lb.v, s.vol) };
@@ -1573,11 +1587,13 @@ async function journalReport() {
     const G = {}, recent = [];
     for (const x of J) {
       const bars = bySym.get(x.s); if (!bars) continue;
-      const i = bars.findIndex(b => dayKey(b.t) === x.d); if (i < 0) continue;
+      const i = bars.findIndex(b => dayKey(b.t) === x.d);
+      if (i < 0) { const st = lastBoard && lastBoard.stocks.find(z => z.s === x.s), cur = st && (st.last || st.ref); recent.push({ ...x, now: cur ? +((cur / x.p - 1) * 100).toFixed(1) : null }); continue; }
       const key = x.k + (x.m === 'hot' ? '_hot' : ''), g = G[key] = G[key] || Object.fromEntries(Object.keys(H).map(h => [h, []]));
       const res = {};
-      for (const [h, n] of Object.entries(H)) if (i + n < bars.length) { const r = (bars[i + n].c / x.p - 1) * 100; g[h].push(r); res[h] = +r.toFixed(1); }
-      recent.push({ ...x, now: +((bars[bars.length - 1].c / x.p - 1) * 100).toFixed(1), ...res });
+      for (const [h, n] of Object.entries(H)) if (i + n < bars.length) { const r = (bars[i + n].c / bars[i].c - 1) * 100; g[h].push(r); res[h] = +r.toFixed(1); }
+      const st = lastBoard && lastBoard.stocks.find(z => z.s === x.s), cur = st && (st.last || st.ref);
+      recent.push({ ...x, now: cur ? +((cur / x.p - 1) * 100).toFixed(1) : null, ...res });
     }
     const sum = L => L.length ? { n: L.length, avg: +(L.reduce((a, z) => a + z, 0) / L.length).toFixed(2), win: Math.round(L.filter(z => z > 0).length / L.length * 100) } : null;
     const groups = Object.fromEntries(Object.entries(G).map(([k, g]) => [k, Object.fromEntries(Object.entries(g).map(([h, L]) => [h, sum(L)]))]));
