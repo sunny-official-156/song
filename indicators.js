@@ -426,7 +426,7 @@
     const why = [];
     const bigLiq = o.liq != null && o.liq >= 20e9;   // nghiên cứu 80 mã: mua phiên bứt phá ở mã ≥ 20 tỷ/phiên vẫn lãi hơn chờ
     if (pct >= 4 && !bigLiq) why.push(`vừa tăng ${pct.toFixed(1)}% trong phiên ở mã thanh khoản thấp`);
-    if (extAtr != null && extAtr > 2.5) why.push(`giá cách MA20 tới ${extAtr.toFixed(1)} lần biên độ ngày`);
+    if (extAtr != null && extAtr > 2.5 && !(pct >= 4 && bigLiq)) why.push(`giá cách MA20 tới ${extAtr.toFixed(1)} lần biên độ ngày`);
     if (pivotDist != null && pivotDist > 5) why.push(`đã cao hơn điểm bứt phá ${pivotDist.toFixed(1)}%`);
     // 4) Nền tích luỹ co hẹp dần, khối lượng cạn (VCP)
     const rng = (a, z) => { const s = bars.slice(a, z + 1); const lo = Math.min(...s.map(x => x.l)); return lo > 0 ? (Math.max(...s.map(x => x.h)) / lo - 1) * 100 : 99; };

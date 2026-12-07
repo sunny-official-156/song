@@ -726,8 +726,7 @@ async function tradePlan(sym, cost, date) {
   if (mr === 0 && pl.rsi != null && pl.rsi < 30 && (LIQ.get(sym) || 0) >= 20e9 && !nsc.severe && nsc.label !== 'Tiêu cực') {
     const f = x => +(+x).toFixed(2);
     out.buyView = `Bắt đáy có kỷ luật: thị trường giảm mạnh, mã bị bán quá đà (RSI ${pl.rsi.toFixed(0)})`; out.buyTone = 0;
-    out.stages = { mode: 'dip', steps: [{ w: '1/2', t: `Mua tối đa 1/2 khối lượng bình thường quanh ${f(pl.price)}. Nghiên cứu 150 mã: kiểu này giữ 10 phiên lãi TB khoảng +4%, 74% số lần có lãi, nhưng 10% số lần lỗ từ 3,8% trở lên.` }, { w: '1/2', t: `Chỉ mua thêm khi VN-Index có phiên hồi mạnh kèm khối lượng (xác nhận đáy), không bình quân giá khi đang giảm.` }],
-      cancel: `Cắt lỗ ${f(pl.price * 0.93)} (−7%). Chốt khi hồi về ${f(pl.price * 1.05)} hoặc sau khoảng 10 phiên, đây là lướt nhịp hồi, không phải đầu tư dài hạn.` };
+    out.stages = dipStages(pl.price);
   }
   if (nsc.severe) { out.buyView = `Tránh: có tin rất xấu (“${nsc.severe.kw}”)`; out.buyTone = -1; }
 
@@ -857,6 +856,11 @@ function stagePlan(pl, q, s, quad, mr, sym) {
   if (pl.brk) steps.push({ w: z ? '1/2' : '1/3', t: `Mua ${z ? 'phần còn lại' : 'thăm dò'} khi vượt ${f(pl.brk.entry)} kèm khối lượng lớn, cắt lỗ ${f(pl.brk.stop)}.` });
   return steps.length ? { mode: 'normal', steps } : null;
 }
+function dipStages(price) {
+  const f = x => +(+x).toFixed(2);
+  return { mode: 'dip', steps: [{ w: '1/2', t: `Mua tối đa 1/2 khối lượng bình thường quanh ${f(price)}. Nghiên cứu 150 mã: kiểu này giữ 10 phiên lãi TB khoảng +4%, 74% số lần có lãi, nhưng 10% số lần lỗ từ 3,8% trở lên.` }, { w: '1/2', t: 'Chỉ mua thêm khi VN-Index có phiên hồi mạnh kèm khối lượng (xác nhận đáy), không bình quân giá khi đang giảm.' }],
+    cancel: `Cắt lỗ ${f(price * 0.93)} (−7%). Chốt khi hồi về ${f(price * 1.05)} hoặc sau khoảng 10 phiên: đây là lướt nhịp hồi, không phải đầu tư dài hạn.` };
+}
 const spikeShort = sp => sp && sp.n >= 3 ? ` Lịch sử mã: sau ${sp.n} lần bứt phá tương tự, trung bình chỉ tăng liền thêm ${sp.streak.toFixed(1)} phiên, ${sp.dip}% số lần có nhịp lùi trong 5 phiên.` : '';
 
 /* ---------- Nghiên cứu: mua đuổi ngay vs chờ xác nhận sau phiên bứt phá (toàn thị trường) ---------- */
@@ -983,7 +987,7 @@ async function classify() {
           news: nsc.n ? { label: nsc.label, severe: !!nsc.severe, flag: nsc.flags[0] && nsc.flags[0].title } : null,
           pull: pl.pull && { lo: pl.pull.lo, hi: pl.pull.hi, stop: pl.pull.stop, t1: pl.pull.t1, rr: pl.pull.rr }, brk: pl.brk && { entry: pl.brk.entry, stop: pl.brk.stop, t1: pl.brk.t1 },
           tt: qa ? qa.tt.pass + '/' + qa.tt.total : null, flags: qa ? qa.flags.map(f => f.t) : [], vcp: qa && qa.vcp, chase: qa ? qa.chase.on : false, small: qa && (qa.small || qa.ceilRun >= 2),
-          stages: stagePlan(pl, qa, s, q.quad, ctx.mreg, s.s), spk: spikeShort(qa && qa.spike) };
+          stages: cat === 'dip' ? dipStages(p) : stagePlan(pl, qa, s, q.quad, ctx.mreg, s.s), spk: spikeShort(qa && qa.spike) };
       } catch { return null; }
     });
     const scanned = rows.filter(Boolean).length, ok = rows.filter(r => r && !r.skip);
