@@ -841,7 +841,10 @@ function qualityFor(sym, bars, pl, s, rs20) {
 const fnetOf = s => s && s.val > 0 && (s.fbv || s.fsv) ? (s.fbv - s.fsv) / s.val : null;   // mua - bán ròng khối ngoại / GT khớp
 function stagePlan(pl, q, s, quad, mr, sym) {
   if (!pl || !q) return null;
-  const f = x => +(+x).toFixed(2), z = pl.pull, liq = LIQ.get(sym) || 0, hiToday = (s && s.high) || pl.price, lowToday = (s && s.low) || pl.price;
+  const f = x => +(+x).toFixed(2), z = pl.pull, liq = LIQ.get(sym) || 0;
+  const hiToday = Math.max(q.dayHigh || 0, (s && s.high) || 0) || pl.price;
+  const lowRaw = Math.min(...[q.dayLow, s && s.low].filter(x => x > 0)) || pl.price * 0.95;
+  const lowToday = Math.max(lowRaw, pl.price * 0.93);   // cắt lỗ dưới đáy phiên nhưng không quá −7% (O'Neil)
   const steps = [];
   if (q.chase.on) {
     const clean = q.chase.closeLoc >= 0.7 && liq >= 20e9 && (quad === 'lead' || quad === 'improve') && !(mr != null && mr <= 1) && !q.flags.length && !q.small;
