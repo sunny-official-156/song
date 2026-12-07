@@ -34,7 +34,7 @@ button,input,select{font:inherit;color:inherit}
 
 <style>
 .top{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:16px;align-items:center;padding:10px max(2vw,12px);background:#05070a;border-bottom:1px solid var(--ln);position:sticky;top:0;z-index:20}
-.brand{display:flex;align-items:center;gap:10px}.brand .mark{width:46px;height:42px;flex:none;filter:drop-shadow(0 0 10px rgba(46,229,157,.35)) drop-shadow(0 0 18px rgba(164,124,255,.3))}.brand .tx{display:flex;flex-direction:column;align-items:flex-start}
+.brand{display:flex;align-items:center;gap:10px}.brand .mark{width:52px;height:45px;overflow:visible;flex:none;filter:drop-shadow(0 0 10px rgba(46,229,157,.35)) drop-shadow(0 0 18px rgba(164,124,255,.3))}.brand .tx{display:flex;flex-direction:column;align-items:flex-start}
 .brand b{display:inline-block;font-size:32px;line-height:1.05;font-weight:800;letter-spacing:-.03em;padding-bottom:2px;background:linear-gradient(100deg,#2ee59d 0%,#5fd6c4 38%,#a47cff 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
 .brand span{display:block;font-size:12px;color:var(--mut);letter-spacing:.01em}
 .idx{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none}
@@ -60,7 +60,7 @@ button,input,select{font:inherit;color:inherit}
 @media(max-width:820px){.top{grid-template-columns:1fr auto}.idx{grid-column:1/-1;order:3}.brand span{display:none}}
 </style>
 <header class="top">
-  <div class="brand"><svg class="mark" viewBox="0 0 60 54" aria-hidden="true"><defs><linearGradient id="brandG" x1="0" x2="1"><stop offset="0" stop-color="#2ee59d"/><stop offset="1" stop-color="#a47cff"/></linearGradient></defs><g fill="none" stroke="url(#brandG)" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20 Q14 10 24 20 T42 16 L54 4" stroke-width="6.5"/><path d="M44 3 L55 3 L55 14" stroke-width="6.5"/><path d="M4 34 Q14 24 24 34 T44 34" stroke-width="6" opacity=".7"/><path d="M4 48 Q14 38 24 48 T44 48" stroke-width="6" opacity=".4"/></g></svg><div class="tx"><b>Sóng</b><span>Nắm bắt nhịp điệu thị trường</span></div></div>
+  <div class="brand"><svg class="mark" viewBox="-6 -6 72 62" aria-hidden="true"><defs><linearGradient id="brandHu" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="64" y2="0"><stop offset="0" stop-color="#2ee59d"/><stop offset="1" stop-color="#a47cff"/></linearGradient><linearGradient id="brandHa" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a47cff" stop-opacity=".55"/><stop offset="1" stop-color="#2ee59d" stop-opacity="0"/></linearGradient></defs><g stroke="#1d2632" stroke-width="1"><line x1="2" y1="18" x2="62" y2="18"/><line x1="2" y1="32" x2="62" y2="32"/><line x1="2" y1="46" x2="62" y2="46"/></g><path d="M3 40 Q11 28 19 34 T35 26 L45 30 L60 8 L60 54 L3 54Z" fill="url(#brandHa)"/><path d="M3 40 Q11 28 19 34 T35 26 L45 30 L60 8" fill="none" stroke="url(#brandHu)" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="60" cy="8" r="4.5" fill="#fff"/><circle cx="60" cy="8" r="8" fill="none" stroke="#a47cff" stroke-width="2" opacity=".6"/></svg><div class="tx"><b>Sóng</b><span>Nắm bắt nhịp điệu thị trường</span></div></div>
   <div id="idx" class="idx"></div>
   <div class="status"><button id="regPill" class="pill" hidden title="Xu hướng VN-Index"></button><i id="dot"></i><span id="stxt">Đang kết nối…</span><button id="accBtn" class="acc" title="Tài khoản & đồng bộ"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span id="accName">Đăng nhập</span></button></div>
 </header>
@@ -537,7 +537,7 @@ textarea{width:100%;min-height:90px;background:var(--bg);border:1px solid var(--
 @media (max-width:700px){
   body{padding-bottom:calc(64px + env(safe-area-inset-bottom))}
   .top{padding:calc(8px + env(safe-area-inset-top)) 12px 8px;gap:8px}
-  .brand b{font-size:27px}.brand span{display:none}.brand .mark{width:37px;height:34px}.brand{gap:8px}
+  .brand b{font-size:27px}.brand span{display:none}.brand .mark{width:40px;height:35px}.brand{gap:8px}
   #stxt{display:none}.acc #accName{display:none}.acc{padding:7px 9px}
   .pill{padding:5px 9px;font-size:11px}
   .ic{min-width:118px;padding:5px 9px}.ic strong{font-size:14px}.ic small:last-child{display:none}
@@ -1705,15 +1705,15 @@ function sysNotify(title, body, sym) {
   if (!('Notification' in window) || Notification.permission !== 'granted') return;
   if (typeof WP !== 'undefined' && WP.on) return;                  // máy này đã nhận thông báo đẩy từ máy chủ, tránh báo trùng
   const opt = { body, icon: 'icon-192.png', data: { s: sym || '' } };
-  if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.ready.then(r => r.showNotification('Sóng: ' + title, opt)).catch(() => {});
-  else try { new Notification('Sóng: ' + title, opt); } catch {}
+  if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.ready.then(r => r.showNotification(title, opt)).catch(() => {});
+  else try { new Notification(title, opt); } catch {}
 }
 function checkAlerts() {
   let ch = false;
   for (const a of AL.list) {
     if (!a.on) continue; const s = S.map.get(a.s); if (!s || !(s.last > 0)) continue;
     const hit = a.t === 'up' ? s.last >= a.v : a.t === 'down' ? s.last <= a.v : a.t === 'pup' ? s.pct >= a.v : s.pct <= -a.v;
-    if (hit) { a.on = false; a.hit = Date.now(); a.px = s.last; ch = true; notify(`Cảnh báo: ${alTxt(a)}`, `${a.s} đang ở ${P(s.last)} (${pc(s.pct)})`, a.t === 'up' || a.t === 'pup' ? 'up' : 'dn', a.s); }
+    if (hit) { a.on = false; a.hit = Date.now(); a.px = s.last; ch = true; notify(`🔔 CẢNH BÁO GIÁ · ${alTxt(a)}`, `${a.s} đang ở ${P(s.last)} (${pc(s.pct)})`, a.t === 'up' || a.t === 'pup' ? 'up' : 'dn', a.s); }
   }
   if (ch) { alSave(); renderAlerts(); }
 }
@@ -1749,7 +1749,7 @@ function renderRadar() {
 function onRadar(e) {
   if (RAD.list.some(x => x.id === e.id)) return;
   RAD.list.unshift(e); renderRadar();
-  if (SIG.buy) notify('⚡ ' + e.title, e.body, 'up', e.s);
+  if (SIG.buy) notify(e.title, e.body, 'up', e.s);
 }
 function loadRadar() { fetch('/api/radar').then(r => r.json()).then(j => { RAD.list = j.list || []; renderRadar(); }).catch(() => renderRadar()); }
 loadRadar();

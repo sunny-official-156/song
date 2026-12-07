@@ -327,23 +327,23 @@
         ? `Giá ${f(p)} đã thủng điểm dừng ${f(h.stop)} (đặt theo giá vốn). Kỷ luật: bán cắt lỗ để giữ vốn.`
         : late ? `Sắp đóng cửa mà giá ${f(p)} vẫn dưới điểm dừng ${f(h.stop)}: theo kế hoạch nên bán (có thể đặt lệnh ATC).`
           : `Giá ${f(p)} đang dưới điểm dừng ${f(h.stop)}. Nếu tới gần cuối phiên vẫn dưới mức này thì bán cắt lỗ; nếu rơi thêm nhanh có thể bán trước một nửa.`;
-      out.push({ k: late && h.mode !== 'new' ? 'stopclose' : 'stop', tone: 'dn', title: `${h.s}: BÁN CẮT LỖ`, body: body + plTxt + wait });
+      out.push({ k: late && h.mode !== 'new' ? 'stopclose' : 'stop', tone: 'dn', title: `🔴 KHUYẾN NGHỊ BÁN · ${h.s}: cắt lỗ`, body: body + plTxt + wait });
     } else if (h.stop > 0 && p <= h.stop * 1.015) {
-      out.push({ k: 'near', tone: 'dn', title: `${h.s}: sắp chạm điểm dừng`, body: `Giá ${f(p)}, chỉ còn cách điểm dừng ${f(h.stop)} khoảng ${((p / h.stop - 1) * 100).toFixed(1)}%. Chuẩn bị sẵn lệnh bán nếu thủng.${plTxt}` });
+      out.push({ k: 'near', tone: 'dn', title: `⚠️ CẢNH BÁO · ${h.s}: sắp chạm điểm dừng`, body: `Giá ${f(p)}, chỉ còn cách điểm dừng ${f(h.stop)} khoảng ${((p / h.stop - 1) * 100).toFixed(1)}%. Chuẩn bị sẵn lệnh bán nếu thủng.${plTxt}` });
     }
     const tp = (h.tp || []).filter(x => x > 0);
     const rebound = /hồi/.test(h.act || '');
     if (tp[0] && p >= tp[0] && rebound) {
-      out.push({ k: 'rebound', tone: 'up', title: `${h.s}: đã hồi lên – BÁN BỚT`, body: `Giá ${f(p)} đã hồi lên ${f(tp[0])} như kế hoạch "${h.act}". Tận dụng nhịp hồi để bán bớt.${plTxt}${wait}` });
+      out.push({ k: 'rebound', tone: 'up', title: `🟠 KHUYẾN NGHỊ BÁN · ${h.s}: bán bớt khi hồi`, body: `Giá ${f(p)} đã hồi lên ${f(tp[0])} như kế hoạch "${h.act}". Tận dụng nhịp hồi để bán bớt.${plTxt}${wait}` });
     } else if (tp[1] && p >= tp[1] && (pl == null || pl > 0)) {
-      out.push({ k: 'tp2', tone: 'up', title: `${h.s}: CHỐT LỜI phần lớn`, body: `Giá ${f(p)} đã vượt mục tiêu thứ hai ${f(tp[1])}. Có thể chốt phần lớn, phần còn lại giữ với điểm dừng nâng lên.${plTxt}${wait}` });
+      out.push({ k: 'tp2', tone: 'up', title: `🟢 KHUYẾN NGHỊ BÁN · ${h.s}: chốt lời phần lớn`, body: `Giá ${f(p)} đã vượt mục tiêu thứ hai ${f(tp[1])}. Có thể chốt phần lớn, phần còn lại giữ với điểm dừng nâng lên.${plTxt}${wait}` });
     } else if (tp[0] && p >= tp[0] && (pl == null || pl > 0)) {
-      out.push({ k: 'tp1', tone: 'up', title: `${h.s}: CHỐT LỜI một phần`, body: `Giá ${f(p)} chạm kháng cự/mục tiêu ${f(tp[0])}. Có thể bán 1/3–1/2, phần còn lại giữ tiếp.${plTxt}${wait}` });
+      out.push({ k: 'tp1', tone: 'up', title: `🟢 KHUYẾN NGHỊ BÁN · ${h.s}: chốt lời một phần`, body: `Giá ${f(p)} chạm kháng cự/mục tiêu ${f(tp[0])}. Có thể bán 1/3–1/2, phần còn lại giữ tiếp.${plTxt}${wait}` });
     }
-    if (st.floor && p <= st.floor) out.push({ k: 'drop', tone: 'dn', title: `${h.s}: giảm sàn`, body: `Giá ${f(p)} đang nằm sàn. Đừng bán hoảng loạn ở giá sàn nếu chưa thủng điểm dừng; nếu đã thủng, ưu tiên giữ kỷ luật.${plTxt}` });
-    else if ((chg15 != null && chg15 <= -3) || st.pct <= -5) out.push({ k: 'drop', tone: 'dn', title: `${h.s}: rơi mạnh bất ngờ`, body: `Giá ${f(p)}, ${chg15 != null && chg15 <= -3 ? `giảm ${Math.abs(chg15).toFixed(1)}% chỉ trong 15 phút` : `giảm ${Math.abs(st.pct).toFixed(1)}% trong phiên`}. Xem tin tức và điểm dừng${h.stop ? ` (${f(h.stop)})` : ''} để quyết định.${plTxt}` });
-    if (st.ceil && p >= st.ceil && (pl == null || pl > 0)) out.push({ k: 'ceil', tone: 'up', title: `${h.s}: tăng trần`, body: `Giá ${f(p)} chạm trần. Nếu lãi đã tốt có thể chốt một phần; nếu dư mua trần lớn thì giữ tiếp.${plTxt}${wait}` });
-    else if (((chg15 != null && chg15 >= 3) || st.pct >= 5) && (pl == null || pl > 0)) out.push({ k: 'spike', tone: 'up', title: `${h.s}: tăng mạnh bất ngờ`, body: `Giá ${f(p)}, ${chg15 != null && chg15 >= 3 ? `tăng ${chg15.toFixed(1)}% trong 15 phút` : `tăng ${st.pct.toFixed(1)}% trong phiên`}. Cân nhắc chốt lời một phần hoặc nâng điểm dừng.${plTxt}${wait}` });
+    if (st.floor && p <= st.floor) out.push({ k: 'drop', tone: 'dn', title: `⚠️ CẢNH BÁO · ${h.s}: giảm sàn`, body: `Giá ${f(p)} đang nằm sàn. Đừng bán hoảng loạn ở giá sàn nếu chưa thủng điểm dừng; nếu đã thủng, ưu tiên giữ kỷ luật.${plTxt}` });
+    else if ((chg15 != null && chg15 <= -3) || st.pct <= -5) out.push({ k: 'drop', tone: 'dn', title: `⚠️ CẢNH BÁO · ${h.s}: rơi mạnh bất ngờ`, body: `Giá ${f(p)}, ${chg15 != null && chg15 <= -3 ? `giảm ${Math.abs(chg15).toFixed(1)}% chỉ trong 15 phút` : `giảm ${Math.abs(st.pct).toFixed(1)}% trong phiên`}. Xem tin tức và điểm dừng${h.stop ? ` (${f(h.stop)})` : ''} để quyết định.${plTxt}` });
+    if (st.ceil && p >= st.ceil && (pl == null || pl > 0)) out.push({ k: 'ceil', tone: 'up', title: `💡 CÂN NHẮC CHỐT LỜI · ${h.s}: tăng trần`, body: `Giá ${f(p)} chạm trần. Nếu lãi đã tốt có thể chốt một phần; nếu dư mua trần lớn thì giữ tiếp.${plTxt}${wait}` });
+    else if (((chg15 != null && chg15 >= 3) || st.pct >= 5) && (pl == null || pl > 0)) out.push({ k: 'spike', tone: 'up', title: `💡 CÂN NHẮC CHỐT LỜI · ${h.s}: tăng mạnh bất ngờ`, body: `Giá ${f(p)}, ${chg15 != null && chg15 >= 3 ? `tăng ${chg15.toFixed(1)}% trong 15 phút` : `tăng ${st.pct.toFixed(1)}% trong phiên`}. Cân nhắc chốt lời một phần hoặc nâng điểm dừng.${plTxt}${wait}` });
     return out;
   }
 

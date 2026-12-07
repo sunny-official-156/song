@@ -16,7 +16,7 @@ self.addEventListener('push', e => {
   const title = d.title || 'Sóng';
   e.waitUntil(self.registration.showNotification(title, {
     body: d.body || '', tag: d.tag || undefined, renotify: !!d.tag, icon: 'icon-192.png', badge: 'icon-192.png',
-    data: { s: d.s || '' }, vibrate: [180, 80, 180], requireInteraction: /CẮT LỖ|CHỐT LỜI|BÁN BỚT/.test(title)
+    data: { s: d.s || '' }, vibrate: [180, 80, 180], requireInteraction: /KHUYẾN NGHỊ/.test(title)
   }));
 });
 // Bấm vào thông báo: mở web (hoặc chuyển sang tab đang mở) và hiện chi tiết mã

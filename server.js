@@ -1295,14 +1295,14 @@ function radarTick(b) {
     const atCeil = s.ceil && s.last >= s.ceil;
     if (r && r.cat !== 'avoid') {
       if (r.brk && s.last >= r.brk.entry && s.last <= r.brk.entry * 1.03 && pace >= 1.2 && !atCeil)
-        radarAdd({ s: s.s, k: 'brk', tone: 'up', px: s.last, title: `${s.s} vượt đỉnh: điểm mua khi vượt`, body: `Giá ${f(s.last)} đã vượt ${f(r.brk.entry)}, khối lượng đang gấp ${pace.toFixed(1)} lần bình thường. Cắt lỗ ${f(r.brk.stop)}, mục tiêu ${f(r.brk.t1)}. Điểm Sóng ${r.sscore}, đạt ${r.ok}/${r.total} điều kiện.${weak}` });
+        radarAdd({ s: s.s, k: 'brk', tone: 'up', px: s.last, title: `${r.cat === 'buy' ? '🟢 KHUYẾN NGHỊ MUA' : '🟣 CÂN NHẮC MUA'} · ${s.s}: vượt đỉnh kèm khối lượng`, body: `Giá ${f(s.last)} đã vượt ${f(r.brk.entry)}, khối lượng đang gấp ${pace.toFixed(1)} lần bình thường. Cắt lỗ ${f(r.brk.stop)}, mục tiêu ${f(r.brk.t1)}. Điểm Sóng ${r.sscore}, đạt ${r.ok}/${r.total} điều kiện.${weak}` });
       else if (r.pull && (r.cat === 'buy' || (r.cat === 'wait' && r.total - r.ok <= 2)) && s.last >= r.pull.lo && s.last <= r.pull.hi)
-        radarAdd({ s: s.s, k: 'zone', tone: 'up', px: s.last, title: `${s.s} về vùng mua`, body: `Giá ${f(s.last)} đang trong vùng mua ${f(r.pull.lo)}–${f(r.pull.hi)}. Cắt lỗ ${f(r.pull.stop)}, mục tiêu ${f(r.pull.t1)}. ${r.cat === 'buy' ? 'Đủ điều kiện mua.' : (/vùng mua/.test(r.why || '') && r.total - r.ok <= 1 ? `Điều kiện còn thiếu duy nhất là vị trí giá, nay đã đạt: đủ ${r.total}/${r.total} điều kiện.` : `Đạt ${r.ok}/${r.total} điều kiện, ${String(r.why || '').toLowerCase()}.`)}${weak}` });
+        radarAdd({ s: s.s, k: 'zone', tone: 'up', px: s.last, title: `${r.cat === 'buy' || (/vùng mua/.test(r.why || '') && r.total - r.ok <= 1) ? '🟢 KHUYẾN NGHỊ MUA' : '🟣 CÂN NHẮC MUA'} · ${s.s}: về vùng mua`, body: `Giá ${f(s.last)} đang trong vùng mua ${f(r.pull.lo)}–${f(r.pull.hi)}. Cắt lỗ ${f(r.pull.stop)}, mục tiêu ${f(r.pull.t1)}. ${r.cat === 'buy' ? 'Đủ điều kiện mua.' : (/vùng mua/.test(r.why || '') && r.total - r.ok <= 1 ? `Điều kiện còn thiếu duy nhất là vị trí giá, nay đã đạt: đủ ${r.total}/${r.total} điều kiện.` : `Đạt ${r.ok}/${r.total} điều kiện, ${String(r.why || '').toLowerCase()}.`)}${weak}` });
     }
     if (m >= 560 && liq >= 5e9 && !(r && r.cat === 'avoid') && !atCeil) {
       const c15 = TA.ringChg(RING.get(s.s), now, 15);
       if (c15 != null && c15 >= 2.5 && s.pct >= 3 && pace >= 1.5)
-        radarAdd({ s: s.s, k: 'run', tone: 'up', px: s.last, title: `${s.s} đang chạy: +${c15.toFixed(1)}% trong 15 phút`, body: `Giá ${f(s.last)} (+${s.pct.toFixed(1)}% hôm nay), khối lượng gấp ${pace.toFixed(1)} lần bình thường. ${r ? (r.cat === 'buy' ? 'Mã đủ điều kiện mua.' : `Đạt ${r.ok}/${r.total} điều kiện mua${r.why ? ': ' + r.why : ''}.`) : 'Mã chưa qua bộ lọc của Sóng: xem kỹ trước khi mua, tránh mua đuổi giá quá cao.'}${weak}` });
+        radarAdd({ s: s.s, k: 'run', tone: 'up', px: s.last, title: `${r && r.cat === 'buy' ? '🟢 KHUYẾN NGHỊ MUA' : r ? '🟣 CÂN NHẮC MUA' : '⚡ THEO DÕI'} · ${s.s}: đang chạy +${c15.toFixed(1)}% trong 15 phút`, body: `Giá ${f(s.last)} (+${s.pct.toFixed(1)}% hôm nay), khối lượng gấp ${pace.toFixed(1)} lần bình thường. ${r ? (r.cat === 'buy' ? 'Mã đủ điều kiện mua.' : `Đạt ${r.ok}/${r.total} điều kiện mua${r.why ? ': ' + r.why : ''}.`) : 'Mã chưa qua bộ lọc của Sóng: xem kỹ trước khi mua, tránh mua đuổi giá quá cao.'}${weak}` });
     }
   }
 }
@@ -1361,7 +1361,7 @@ async function pushBuy(ev) {
   for (const [id, x] of Object.entries(ACC.data.push)) {
     if (x.buy === false || !pushOnce(id, 'r:' + ev.id)) continue;
     const n = [...PUSH.sent.keys()].filter(k => k.startsWith(id + '|r:')).length; if (n > 12) continue;   // tối đa ~12 báo mua/ngày
-    await pushSend(id, { title: 'Sóng · ' + ev.title, body: ev.body, tag: ev.s + '-' + ev.k, s: ev.s });
+    await pushSend(id, { title: ev.title, body: ev.body, tag: ev.s + '-' + ev.k, s: ev.s });
   }
 }
 async function holdPlan(h) {
@@ -1382,12 +1382,12 @@ async function holdScan(b) {
         const st = bySym.get(h.s); if (!st || !(st.last > 0)) continue;
         let hp; try { hp = await holdPlan(h); } catch { continue; } if (!hp) continue;
         for (const e of TA.holdEvents(hp, st, TA.ringChg(RING.get(h.s), now, 15), m))
-          if (pushOnce(id, `h:${h.s}:${e.k}`)) await pushSend(id, { title: 'Sóng · ' + e.title, body: e.body, tag: h.s + '-' + e.k, s: h.s });
+          if (pushOnce(id, `h:${h.s}:${e.k}`)) await pushSend(id, { title: e.title, body: e.body, tag: h.s + '-' + e.k, s: h.s });
       }
       for (const a of x.alerts || []) {
         const st = bySym.get(a.s); if (!st || !(st.last > 0)) continue;
         const hit = a.t === 'up' ? st.last >= a.v : a.t === 'down' ? st.last <= a.v : a.t === 'pup' ? st.pct >= a.v : a.t === 'pdn' ? st.pct <= -a.v : false;
-        if (hit && pushOnce(id, 'a:' + a.id)) await pushSend(id, { title: `Sóng · Cảnh báo: ${a.s} ${ALT_TXT[a.t]} ${a.t === 'pup' || a.t === 'pdn' ? a.v + '%' : (+a.v).toFixed(2)}`, body: `${a.s} đang ở ${st.last.toFixed(2)} (${st.pct >= 0 ? '+' : ''}${st.pct.toFixed(2)}%)`, tag: 'al-' + a.id, s: a.s });
+        if (hit && pushOnce(id, 'a:' + a.id)) await pushSend(id, { title: `🔔 CẢNH BÁO GIÁ · ${a.s} ${ALT_TXT[a.t]} ${a.t === 'pup' || a.t === 'pdn' ? a.v + '%' : (+a.v).toFixed(2)}`, body: `${a.s} đang ở ${st.last.toFixed(2)} (${st.pct >= 0 ? '+' : ''}${st.pct.toFixed(2)}%)`, tag: 'al-' + a.id, s: a.s });
       }
     }
   } finally { PUSH.busy = false; }
@@ -1424,7 +1424,7 @@ async function handlePush(req, res, p) {
   if (p === '/api/push/unsub' && req.method === 'POST') { if (x) { delete ACC.data.push[id]; await accSave(); } return json(res, { ok: true }); }
   if (p === '/api/push/test' && req.method === 'POST') {
     if (!x) return json(res, { ok: false, known: false });
-    const ok = await pushSend(id, { title: 'Sóng · Thông báo đã hoạt động ✓', body: 'Từ giờ Sóng sẽ báo cho Anh/chị khi mã trong danh mục cần bán và khi có mã đang chạy để mua kịp giá.', tag: 'test' });
+    const ok = await pushSend(id, { title: '✅ Sóng · Thông báo đã hoạt động', body: 'Từ giờ Sóng sẽ báo cho Anh/chị khi mã trong danh mục cần bán và khi có mã đang chạy để mua kịp giá.', tag: 'test' });
     return json(res, { ok });
   }
   return json(res, { error: 'Không có' }, 404);
