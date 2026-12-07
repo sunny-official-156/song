@@ -78,3 +78,14 @@ Muốn chặn người lạ tạo tài khoản: thêm biến `ALLOW_SIGNUP` = `o
 - **Báo mua** (khung ⚡ Radar ở tab Gợi ý): mã đã lọc vượt đỉnh kèm khối lượng, về vùng mua, hoặc tăng nhanh kèm khối lượng lớn. Radar chạy 9:15–14:45.
 - **Thông báo về điện thoại khi đã đóng web**: bấm "Bật thông báo về điện thoại" trong tab Danh mục. iPhone cần "Thêm vào MH chính" và mở từ biểu tượng trước.
 - Khoá thông báo (VAPID) tự tạo và lưu cùng dữ liệu tài khoản. **Nên đặt GITHUB_TOKEN** để khoá và danh sách thiết bị không mất khi Render khởi động lại (nếu mất, web tự đăng ký lại khi mở).
+
+## Phương pháp phân tích (tổng hợp)
+- **Minervini**: mẫu xu hướng 8 tiêu chí (MA50/150/200, đỉnh/đáy 52 tuần, sức mạnh tương đối), nền VCP co hẹp dần.
+- **O'Neil (CANSLIM)**: không mua quá 5% trên điểm bứt phá; đếm phiên phân phối của VN-Index (≥ 5 phiên/5 tuần = thị trường chịu áp lực); cắt lỗ 7–8%.
+- **Wyckoff / VSA**: râu trên dài kèm khối lượng lớn ở vùng đỉnh, khối lượng đột biến mà giá không đi, bứt phá thất bại → dấu hiệu xả hàng.
+- **Chống lùa gà**: mã nhỏ, thanh khoản thấp, tăng trần liên tiếp chỉ được "theo dõi"; phiên tăng nóng → kế hoạch mua chia 3 phần.
+- **Thói quen giá từng mã**: thống kê các lần bứt phá trước (tăng liền mấy phiên, % có nhịp lùi, lãi sau 3/10 phiên).
+- **Nghiên cứu toàn thị trường**: `/api/research/chase?top=150` so sánh mua đuổi và chờ xác nhận theo nhóm thanh khoản.
+- **Quản lý vốn**: gợi ý khối lượng mua theo rủi ro (mặc định 1% tài sản/lệnh, tối đa 25% tài sản/mã, 10% khi thị trường yếu).
+- **Bảo vệ lợi nhuận**: lãi ≥ 7% dời điểm dừng về hoà vốn; lãi ≥ 15% khoá tối thiểu một nửa khoản lãi; lãi ≥ 20% gợi ý chốt một phần (O'Neil).
+- **T+2 chính xác**: đếm phiên theo dữ liệu giao dịch thật nên tự trừ ngày lễ, Tết.

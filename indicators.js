@@ -340,6 +340,7 @@
     } else if (tp[0] && p >= tp[0] && (pl == null || pl > 0)) {
       out.push({ k: 'tp1', tone: 'up', title: `🟢 KHUYẾN NGHỊ BÁN · ${h.s}: chốt lời một phần`, body: `Giá ${f(p)} chạm kháng cự/mục tiêu ${f(tp[0])}. Có thể bán 1/3–1/2, phần còn lại giữ tiếp.${plTxt}${wait}` });
     }
+    if (h.dist && h.dist.length) out.push({ k: 'distrib', tone: 'dn', title: `⚠️ CẢNH BÁO BÁN BỚT · ${h.s}: dấu hiệu bị xả hàng`, body: `${h.dist.join('. ')}. Cân nhắc bán bớt hoặc nâng điểm dừng, đừng mua thêm.${plTxt}${wait}` });
     if (st.floor && p <= st.floor) out.push({ k: 'drop', tone: 'dn', title: `⚠️ CẢNH BÁO · ${h.s}: giảm sàn`, body: `Giá ${f(p)} đang nằm sàn. Đừng bán hoảng loạn ở giá sàn nếu chưa thủng điểm dừng; nếu đã thủng, ưu tiên giữ kỷ luật.${plTxt}` });
     else if ((chg15 != null && chg15 <= -3) || st.pct <= -5) out.push({ k: 'drop', tone: 'dn', title: `⚠️ CẢNH BÁO · ${h.s}: rơi mạnh bất ngờ`, body: `Giá ${f(p)}, ${chg15 != null && chg15 <= -3 ? `giảm ${Math.abs(chg15).toFixed(1)}% chỉ trong 15 phút` : `giảm ${Math.abs(st.pct).toFixed(1)}% trong phiên`}. Xem tin tức và điểm dừng${h.stop ? ` (${f(h.stop)})` : ''} để quyết định.${plTxt}` });
     if (st.ceil && p >= st.ceil && (pl == null || pl > 0)) out.push({ k: 'ceil', tone: 'up', title: `💡 CÂN NHẮC CHỐT LỜI · ${h.s}: tăng trần`, body: `Giá ${f(p)} chạm trần. Nếu lãi đã tốt có thể chốt một phần; nếu dư mua trần lớn thì giữ tiếp.${plTxt}${wait}` });
@@ -347,6 +348,98 @@
     return out;
   }
 
-  const api = { sma, ema, rsi, macd, bollinger, atr, analyze, plan, tickOf, cmf, obvTrend, weekly, simPlan, songScore, TIERS, REG, regIdx, regimeSeries, SB, sbIdx, stockScoreSeries, stats, ringPush, ringChg, sessMin, paceOf, holdEvents };
+  /* ---------- Chất lượng xu hướng & chống "lùa gà" (tổng hợp Minervini, O'Neil, Wyckoff/VSA) ----------
+     bars: [{t,o,h,l,c,v}] theo ngày; o: { rs (mạnh hơn VN-Index, % 20 phiên), atr, pivot (điểm bứt phá), liq (GT TB 20 phiên, đồng), ex } */
+  const LIMIT = { HOSE: 7, HNX: 10, UPCOM: 15 };
+  const dmy = t => { const d = new Date((t + 7 * 3600) * 1000); return ('0' + d.getUTCDate()).slice(-2) + '/' + ('0' + (d.getUTCMonth() + 1)).slice(-2); };
+  // Thói quen giá của chính mã sau các phiên bứt phá (tăng ≥ 4%, khối lượng ≥ 1,5 lần TB 20 phiên)
+  function spikeStats(bars, th = 4) {
+    const n = bars.length, ev = [];
+    for (let i = 21; i < n - 3; i++) {
+      const pc = bars[i - 1].c; if (!(pc > 0)) continue;
+      const ch = (bars[i].c / pc - 1) * 100; let av = 0; for (let k = i - 20; k < i; k++) av += bars[k].v; av /= 20;
+      if (ch < th || !(av > 0) || bars[i].v < 1.5 * av) continue;
+      const c0 = bars[i].c, nx = bars.slice(i + 1, i + 11);
+      let streak = 0; for (let k = 0; k < nx.length && nx[k].c > (k ? nx[k - 1].c : c0); k++) streak++;
+      const r = m => i + m < n ? (bars[i + m].c / c0 - 1) * 100 : null;
+      const mx = Math.max(...nx.map(x => x.c)), pk = nx.findIndex(x => x.c === mx) + 1;
+      const dip = nx.slice(0, 5).some(x => x.c < c0);
+      ev.push({ t: bars[i].t, ch, streak, r3: r(3), r5: r(5), r10: r(10), peak: (mx / c0 - 1) * 100, pk, dip });
+    }
+    if (!ev.length) return { n: 0 };
+    const avg = a => { const v = a.filter(x => x != null); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null; };
+    const win = k => { const v = ev.filter(e => e[k] != null); return v.length ? Math.round(v.filter(e => e[k] > 0).length / v.length * 100) : null; };
+    return { n: ev.length, streak: avg(ev.map(e => e.streak)), r3: avg(ev.map(e => e.r3)), r5: avg(ev.map(e => e.r5)), r10: avg(ev.map(e => e.r10)),
+      w3: win('r3'), w5: win('r5'), w10: win('r10'), peak: avg(ev.map(e => e.peak)), pk: avg(ev.map(e => e.pk)),
+      dip: Math.round(ev.filter(e => e.dip).length / ev.length * 100), last: dmy(ev[ev.length - 1].t) };
+  }
+  function spikeText(sp, sym) {
+    if (!sp || sp.n < 3) return '';
+    const p = x => (x >= 0 ? '+' : '') + x.toFixed(1) + '%';
+    return `Lịch sử ${sym}: ${sp.n} lần bứt phá tương tự, sau đó trung bình chỉ tăng liền thêm ${sp.streak.toFixed(1)} phiên; ${sp.dip}% số lần có nhịp lùi trong 5 phiên; giữ 3 phiên ${p(sp.r3)} (lãi ${sp.w3}% số lần), 10 phiên ${p(sp.r10)} (lãi ${sp.w10}% số lần); đỉnh trung bình ${p(sp.peak)} sau khoảng ${Math.round(sp.pk)} phiên.`;
+  }
+  // Đếm phiên phân phối (kiểu O'Neil): giảm ≥ 0,5% với khối lượng cao hơn phiên trước — dùng cho VN-Index
+  function distDays(bars, look = 25) {
+    let n = 0; for (let i = Math.max(1, bars.length - look); i < bars.length; i++) { const x = bars[i], p = bars[i - 1]; if (x.c < p.c * 0.995 && x.v > p.v && x.v > 0) n++; }
+    return n;
+  }
+  function quality(bars, o = {}) {
+    const n = bars.length - 1; if (n < 60) return null;
+    const C = bars.map(b => b.c), V = bars.map(b => b.v), p = C[n], b = bars[n];
+    const ma = (k, i = n) => i - k + 1 < 0 ? null : C.slice(i - k + 1, i + 1).reduce((s, x) => s + x, 0) / k;
+    const avgV = (k, i = n) => { const s = V.slice(Math.max(0, i - k), i); return s.length ? s.reduce((a, x) => a + x, 0) / s.length : 0; };
+    // 1) Mẫu xu hướng 8 tiêu chí (Minervini)
+    const m50 = ma(50), m150 = ma(150), m200 = ma(200), m200p = n >= 219 ? ma(200, n - 20) : null;
+    const yr = bars.slice(Math.max(0, n - 250)), hi52 = Math.max(...yr.map(x => x.h)), lo52 = Math.min(...yr.map(x => x.l));
+    const tt = [
+      { t: 'Giá trên MA150 và MA200', ok: m200 != null ? p > m150 && p > m200 : null },
+      { t: 'MA150 trên MA200', ok: m200 != null ? m150 > m200 : null },
+      { t: 'MA200 đi lên ít nhất 1 tháng', ok: m200p != null ? m200 > m200p : null },
+      { t: 'MA50 trên MA150 và MA200', ok: m200 != null ? m50 > m150 && m50 > m200 : null },
+      { t: 'Giá trên MA50', ok: p > m50 },
+      { t: 'Cao hơn đáy 52 tuần ít nhất 30%', ok: p >= lo52 * 1.3 },
+      { t: 'Cách đỉnh 52 tuần không quá 25%', ok: p >= hi52 * 0.75 },
+      { t: 'Mạnh hơn VN-Index', ok: o.rs != null ? o.rs > 0 : null },
+    ];
+    const ttKnown = tt.filter(x => x.ok != null), ttPass = ttKnown.filter(x => x.ok).length;
+    // 2) Dấu hiệu phân phối / xả hàng (Wyckoff, VSA, O'Neil)
+    const flags = [];
+    let dd = 0; for (let i = Math.max(1, n - 14); i <= n; i++) if (C[i] < C[i - 1] * 0.995 && V[i] > V[i - 1] && V[i] > avgV(50, i)) dd++;
+    if (dd >= 4) flags.push({ k: 'ddays', sev: dd >= 5 ? 2 : 1, t: `${dd}/15 phiên gần nhất giảm kèm khối lượng lớn: đang bị bán ra liên tục` });
+    const hiBefore = i => Math.max(...bars.slice(Math.max(0, i - 20), i).map(z => z.h));
+    for (let i = n; i >= Math.max(21, n - 4); i--) {
+      const x = bars[i], rg = x.h - x.l, av = avgV(20, i);
+      if (rg > 0 && av > 0 && x.v > av * 1.5 && (x.h - Math.max(x.o, x.c)) >= rg * 0.5 && x.h >= hiBefore(i) * 0.98) { flags.push({ k: 'wick', sev: 1, t: `Phiên ${dmy(x.t)}: râu trên dài kèm khối lượng lớn ở vùng đỉnh (bị bán dội xuống)` }); break; }
+    }
+    for (let i = n; i >= Math.max(21, n - 4); i--) {
+      const x = bars[i], av = avgV(20, i);
+      if (av > 0 && x.v > av * 2.5 && Math.abs(x.c / C[i - 1] - 1) < 0.01 && x.h >= hiBefore(i) * 0.97) { flags.push({ k: 'churn', sev: 1, t: `Phiên ${dmy(x.t)}: khối lượng gấp ${(x.v / av).toFixed(1)} lần mà giá gần như đứng yên ở vùng cao (dấu hiệu phân phối)` }); break; }
+    }
+    for (let i = n - 1; i >= Math.max(21, n - 6); i--) {
+      const lv = hiBefore(i);
+      if (bars[i].c > lv && p < lv * 0.98) { flags.push({ k: 'failbrk', sev: 2, t: `Vừa vượt đỉnh ${lv.toFixed(2)} (phiên ${dmy(bars[i].t)}) rồi thủng lại: bứt phá thất bại, dễ là bẫy giá` }); break; }
+    }
+    // 3) Mua đuổi? (O'Neil: không mua quá 5% trên điểm bứt phá; phiên tăng nóng; giá cách MA20 quá xa)
+    const pct = C[n - 1] ? (p / C[n - 1] - 1) * 100 : 0, m20 = ma(20);
+    const extAtr = o.atr ? (p - m20) / o.atr : null, pivotDist = o.pivot && p > o.pivot ? (p / o.pivot - 1) * 100 : null;
+    const closeLoc = b.h > b.l ? (b.c - b.l) / (b.h - b.l) : 0.5;
+    const why = [];
+    if (pct >= 4) why.push(`vừa tăng ${pct.toFixed(1)}% trong phiên`);
+    if (extAtr != null && extAtr > 2.5) why.push(`giá cách MA20 tới ${extAtr.toFixed(1)} lần biên độ ngày`);
+    if (pivotDist != null && pivotDist > 5) why.push(`đã cao hơn điểm bứt phá ${pivotDist.toFixed(1)}%`);
+    // 4) Nền tích luỹ co hẹp dần, khối lượng cạn (VCP)
+    const rng = (a, z) => { const s = bars.slice(a, z + 1); const lo = Math.min(...s.map(x => x.l)); return lo > 0 ? (Math.max(...s.map(x => x.h)) / lo - 1) * 100 : 99; };
+    const r1 = rng(n - 29, n - 20), r2 = rng(n - 19, n - 10), r3 = rng(n - 9, n);
+    const vcp = n > 60 && r1 > r2 && r2 > r3 && r3 < 8 && avgV(10, n + 1) < avgV(50, n - 9) * 0.85 && p > (m50 || 0);
+    // 5) Mã nhỏ, thanh khoản thấp, tăng trần liên tiếp
+    const lim = (LIMIT[o.ex] || 7) - 0.5; let ceilRun = 0;
+    for (let i = n; i > 0 && (C[i] / C[i - 1] - 1) * 100 >= lim; i--) ceilRun++;
+    const small = (o.liq != null && o.liq < 10e9) || p < 5;
+    return { tt: { list: tt, pass: ttPass, total: ttKnown.length }, flags, distSev: flags.reduce((s, f) => s + f.sev, 0),
+      chase: { on: why.length > 0, why, pct, extAtr, pivotDist, closeLoc }, vcp, vcpTxt: vcp ? `Nền tích luỹ co hẹp dần (${r1.toFixed(0)}% → ${r2.toFixed(0)}% → ${r3.toFixed(0)}%), khối lượng cạn: kiểu nền đẹp trước bứt phá (VCP)` : '',
+      small, ceilRun, spike: spikeStats(bars) };
+  }
+
+  const api = { sma, ema, rsi, macd, bollinger, atr, analyze, plan, tickOf, cmf, obvTrend, weekly, simPlan, songScore, TIERS, REG, regIdx, regimeSeries, SB, sbIdx, stockScoreSeries, stats, ringPush, ringChg, sessMin, paceOf, holdEvents, quality, spikeStats, spikeText, distDays };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.TA = api;
 })(this);
