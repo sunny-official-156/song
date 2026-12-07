@@ -383,6 +383,40 @@
     let n = 0; for (let i = Math.max(1, bars.length - look); i < bars.length; i++) { const x = bars[i], p = bars[i - 1]; if (x.c < p.c * 0.995 && x.v > p.v && x.v > 0) n++; }
     return n;
   }
+  /* Dấu hiệu GOM HÀNG tại phiên i (dùng cho cả hiển thị lẫn nghiên cứu):
+     spring (Wyckoff): thủng đáy 30 phiên rồi đóng cửa lại trên đáy đó; pocket pivot (Morales & Kacher): phiên tăng có KL > mọi phiên giảm 10 phiên trước, giá trên MA50;
+     updn (IBD): tổng KL phiên tăng / phiên giảm 50 phiên ≥ 1,3 khi giá chưa chạy (cách đáy 50 phiên ≤ 15%); obvDiv: giá 20 phiên đi ngang/giảm nhưng OBV tăng;
+     stopVol (VSA): phiên giảm KL ≥ 2× TB mà đóng cửa nửa trên cây nến, sau nhịp giảm ≥ 10%. */
+  function accumAt(bars, i) {
+    if (i < 60) return null;
+    const x = bars[i], C = k => bars[k].c, V = k => bars[k].v;
+    let av20 = 0; for (let k = i - 20; k < i; k++) av20 += V(k); av20 /= 20;
+    const ma50 = (() => { let s = 0; for (let k = i - 49; k <= i; k++) s += C(k); return s / 50; })();
+    const lo30 = Math.min(...bars.slice(i - 30, i).map(z => z.l)), rg = x.h - x.l, up = x.c > C(i - 1);
+    const out = {};
+    out.spring = x.l < lo30 && x.c > lo30 && rg > 0 && (x.c - x.l) / rg >= 0.5;
+    let maxDn = 0; for (let k = i - 10; k < i; k++) if (C(k) < C(k - 1)) maxDn = Math.max(maxDn, V(k));
+    out.pocket = up && maxDn > 0 && x.v > maxDn && x.c >= ma50 && x.c <= ma50 * 1.1;
+    let vu = 0, vd = 0; for (let k = i - 49; k <= i; k++) { if (C(k) > C(k - 1)) vu += V(k); else if (C(k) < C(k - 1)) vd += V(k); }
+    const lo50 = Math.min(...bars.slice(i - 49, i + 1).map(z => z.l));
+    out.updnRatio = vd > 0 ? vu / vd : null;
+    out.updn = out.updnRatio != null && out.updnRatio >= 1.3 && x.c <= lo50 * 1.15;
+    let obv = 0, obv20 = 0; for (let k = i - 19; k <= i; k++) { const d = C(k) > C(k - 1) ? V(k) : C(k) < C(k - 1) ? -V(k) : 0; obv += d; }
+    obv20 = obv / (av20 * 20 || 1);
+    out.obvDiv = C(i) <= C(i - 20) * 1.01 && obv20 > 0.15;
+    const hi20 = Math.max(...bars.slice(i - 20, i).map(z => z.h));
+    out.stopVol = x.c < C(i - 1) && av20 > 0 && x.v >= 2 * av20 && rg > 0 && (x.c - x.l) / rg >= 0.5 && x.c <= hi20 * 0.9;
+    return out;
+  }
+  const ACC_TXT = { spring: 'Rũ bỏ (Wyckoff spring): thủng đáy 30 phiên rồi kéo lên đóng cửa lại trên đáy', pocket: 'Pocket pivot: phiên tăng có khối lượng lớn hơn mọi phiên giảm 10 phiên trước', updn: 'Khối lượng phiên tăng áp đảo phiên giảm (≥ 1,3 lần) trong 50 phiên khi giá còn gần đáy', obvDiv: 'Gom âm thầm: giá 20 phiên đi ngang/giảm nhưng dòng tiền OBV vẫn tăng', stopVol: 'Khối lượng chặn đà giảm: phiên giảm khối lượng đột biến nhưng đóng cửa ở nửa trên cây nến' };
+  function accumSum(bars) {
+    const n = bars.length - 1, list = [], seen = new Set();
+    for (let i = n; i >= Math.max(60, n - 9); i--) {
+      const a = accumAt(bars, i); if (!a) continue;
+      for (const k of Object.keys(ACC_TXT)) if (a[k] && !seen.has(k)) { seen.add(k); list.push({ k, d: dmy(bars[i].t), t: ACC_TXT[k] }); }
+    }
+    return { list, n: list.length };
+  }
   function quality(bars, o = {}) {
     const n = bars.length - 1; if (n < 60) return null;
     const C = bars.map(b => b.c), V = bars.map(b => b.v), p = C[n], b = bars[n];
@@ -438,9 +472,9 @@
     const small = (o.liq != null && o.liq < 10e9) || p < 5;
     return { tt: { list: tt, pass: ttPass, total: ttKnown.length }, flags, distSev: flags.reduce((s, f) => s + f.sev, 0),
       chase: { on: why.length > 0, why, pct, extAtr, pivotDist, closeLoc, hot: pct >= 4 && bigLiq }, vcp, vcpTxt: vcp ? `Nền tích luỹ co hẹp dần (${r1.toFixed(0)}% → ${r2.toFixed(0)}% → ${r3.toFixed(0)}%), khối lượng cạn: kiểu nền đẹp trước bứt phá (VCP)` : '',
-      small, ceilRun, spike: spikeStats(bars), dayHigh: b.h, dayLow: b.l };
+      small, ceilRun, spike: spikeStats(bars), dayHigh: b.h, dayLow: b.l, acc: accumSum(bars) };
   }
 
-  const api = { sma, ema, rsi, macd, bollinger, atr, analyze, plan, tickOf, cmf, obvTrend, weekly, simPlan, songScore, TIERS, REG, regIdx, regimeSeries, SB, sbIdx, stockScoreSeries, stats, ringPush, ringChg, sessMin, paceOf, holdEvents, quality, spikeStats, spikeText, distDays };
+  const api = { sma, ema, rsi, macd, bollinger, atr, analyze, plan, tickOf, cmf, obvTrend, weekly, simPlan, songScore, TIERS, REG, regIdx, regimeSeries, SB, sbIdx, stockScoreSeries, stats, ringPush, ringChg, sessMin, paceOf, holdEvents, quality, spikeStats, spikeText, distDays, accumAt, accumSum };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.TA = api;
 })(this);

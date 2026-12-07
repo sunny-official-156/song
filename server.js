@@ -735,7 +735,7 @@ async function tradePlan(sym, cost, date) {
     score: { total: sc.total, tier: sc.tier, tone: sc.tone, parts: sc.parts, hasFund: sc.hasFund }, weekly: sc.wk, cmf: sc.cmf, obv: sc.obv, simPull: sc.sim, simBrk,
     beta: st && st.beta, corr: st && st.corr, rs60: st && st.rs60, quad: q0.quad, news: nsc,
     checks: chk.list.map(x => ({ t: x.t, ok: x.ok, hard: !!x.hard, soft: !!x.soft })), waitAbove,
-    quality: qa && { tt: qa.tt, flags: qa.flags, chase: qa.chase, vcp: qa.vcpTxt, small: qa.small, ceilRun: qa.ceilRun, spike: qa.spike, spikeTxt: TA.spikeText(qa.spike, sym) },
+    quality: qa && { acc: qa.acc, tt: qa.tt, flags: qa.flags, chase: qa.chase, vcp: qa.vcpTxt, small: qa.small, ceilRun: qa.ceilRun, spike: qa.spike, spikeTxt: TA.spikeText(qa.spike, sym) },
     stages: stagePlan(pl, qa, s, q0.quad, mr, sym), mdist: ctx.mdist, fund: ra0 ? { roe: ra0.roe, npGrowth: ra0.npGrowth, revGrowth: ra0.revGrowth, debtEq: ra0.debtEq, eps4q: ra0.eps4q, foreignOwn: ra0.foreignOwn, freeFloat: ra0.freeFloat } : null,
     foreign: s.fbv || s.fsv ? { buy: s.fbv, sell: s.fsv, net: s.fbv - s.fsv, ratio: fnetOf(s) } : null };
   if (mr === 0 && pl.rsi != null && pl.rsi < 30 && (LIQ.get(sym) || 0) >= 20e9 && !nsc.severe && nsc.label !== 'Tiêu cực') {
@@ -931,6 +931,34 @@ async function chaseStudy(top = 150) {
     const sum = L => L.length ? { avg: +(L.reduce((a, x) => a + x, 0) / L.length).toFixed(2), win: Math.round(L.filter(x => x > 0).length / L.length * 100), worst: +Math.min(...L).toFixed(1), big_loss: Math.round(L.filter(x => x <= -7).length / L.length * 100) } : null;
     const out = {}; for (const k in G) out[k] = { events: G[k].n, chase: sum(G[k].chase), wait: sum(G[k].wait), missed: G[k].n ? Math.round(G[k].miss / G[k].n * 100) : null };
     return { t: Date.now(), stocks: list.length, note: 'Phiên bứt phá: tăng ≥ 4%, khối lượng ≥ 1,5 lần TB 20 phiên. Mua đuổi = mua giá đóng cửa phiên đó; Chờ xác nhận = trong 5 phiên sau, mua khi lùi ≥ 2% hoặc vượt lên ≥ 2% (huỷ nếu thủng MA20). Cùng bán sau 10 phiên. big ≥ 100 tỷ/phiên, mid 20–100 tỷ, small < 20 tỷ.', groups: out };
+  });
+}
+
+/* ---------- Nghiên cứu: dấu hiệu GOM HÀNG có báo trước nhịp tăng không ---------- */
+async function accumStudy(top = 150) {
+  return cached('accstudy:' + top, 6 * 3600e3, async () => {
+    const b = await getBoard();
+    const list = b.stocks.filter(s => /^[A-Z0-9]{3}$/.test(s.s)).sort((x, y) => rankVal(y) - rankVal(x)).slice(0, top);
+    const H = { d10: 10, m1: 21, m3: 63 }, K = ['base', 'spring', 'pocket', 'updn', 'obvDiv', 'stopVol', 'two_plus', 'pocket_uptrend', 'spring_downtrend'];
+    const G = Object.fromEntries(K.map(k => [k, Object.fromEntries(Object.keys(H).map(h => [h, []]))]));
+    await pool(list, 6, async s => {
+      let bars; try { bars = (await history(s.s, '1D', 2000)).bars; } catch { return; }
+      const C = bars.map(x => x.c), M200 = TA.sma(C, 200), last = {};
+      for (let i = 210; i < bars.length - 10; i++) {
+        const a = TA.accumAt(bars, i); if (!a) continue;
+        const add = k => { if (last[k] != null && i - last[k] < 10) return; last[k] = i; for (const [h, n] of Object.entries(H)) if (i + n < bars.length) G[k][h].push((C[i + n] / C[i] - 1) * 100); };
+        if (i % 10 === 0) add('base');
+        let cnt = 0;
+        for (const k of ['spring', 'pocket', 'updn', 'obvDiv', 'stopVol']) if (a[k]) { add(k); cnt++; }
+        if (cnt >= 2) add('two_plus');
+        const up = M200[i] != null && C[i] > M200[i];
+        if (a.pocket && up) add('pocket_uptrend');
+        if (a.spring && !up) add('spring_downtrend');
+      }
+    });
+    const sum = L => L.length >= 5 ? { n: L.length, avg: +(L.reduce((a, x) => a + x, 0) / L.length).toFixed(2), med: +[...L].sort((a, z) => a - z)[Math.floor(L.length / 2)].toFixed(1), win: Math.round(L.filter(x => x > 0).length / L.length * 100) } : (L.length ? { n: L.length } : null);
+    const out = {}; for (const k of K) out[k] = Object.fromEntries(Object.keys(H).map(h => [h, sum(G[k][h])]));
+    return { t: Date.now(), stocks: list.length, note: 'Mua giá đóng cửa phiên có dấu hiệu, giữ 10 phiên / 1 tháng / 3 tháng; so với nền (mọi ngày). Mỗi dấu hiệu trên một mã cách nhau ≥ 10 phiên. Dữ liệu ~5,5 năm.', groups: out };
   });
 }
 
@@ -1811,6 +1839,7 @@ async function handle(req, res) {
     if (p.startsWith('/api/auth/') || p === '/api/sync') return await handleAccount(req, res, p);
     if (p.startsWith('/api/push/')) return await handlePush(req, res, p);
     if (p === '/api/journal') return json(res, await journalReport());
+    if (p === '/api/research/accum') return json(res, await accumStudy(Math.max(20, Math.min(400, +u.searchParams.get('top') || 150))));
     if (p === '/api/research/diplong') return json(res, await dipLongStudy(Math.max(20, Math.min(400, +u.searchParams.get('top') || 150))));
     if (p === '/api/research/dip') return json(res, await dipStudy(Math.max(20, Math.min(400, +u.searchParams.get('top') || 150))));
     if (p === '/api/research/ratios') return json(res, await ratiosRaw(cleanSym(u.searchParams.get('symbol') || 'FPT')));
