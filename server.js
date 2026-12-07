@@ -729,6 +729,8 @@ async function tradePlan(sym, cost, date) {
     out.buyView = `Bắt đáy có kỷ luật: thị trường giảm mạnh, mã bị bán quá đà (RSI ${pl.rsi.toFixed(0)})`; out.buyTone = 0;
     out.stages = dipStages(pl.price);
   }
+  const ld0 = longDip(bars, ra0, sym, mr, nsc);
+  if (ld0) { out.longView = `Góc nhìn dài hạn 3–6 tháng: có thể tích luỹ dần (đã giảm ${Math.abs(ld0.dd).toFixed(0)}% từ đỉnh, giá vẫn quanh MA200)`; out.longStages = longDipStages(pl.price, ld0); if (out.buyTone < 0) { out.buyView = out.longView; out.buyTone = 0; out.stages = out.longStages; } }
   if (nsc.severe) { out.buyView = `Tránh: có tin rất xấu (“${nsc.severe.kw}”)`; out.buyTone = -1; }
 
   if (cost > 0) {
@@ -863,6 +865,26 @@ function stagePlan(pl, q, s, quad, mr, sym) {
   if (pl.brk) steps.push({ w: z ? '1/2' : '1/3', t: `Mua ${z ? 'phần còn lại' : 'thăm dò'} khi vượt ${f(pl.brk.entry)} kèm khối lượng lớn, cắt lỗ ${f(pl.brk.stop)}.` });
   return steps.length ? { mode: 'normal', steps } : null;
 }
+// Bắt đáy tích luỹ dài hạn (nghiên cứu 150 mã, 2021–2026): thị trường giảm mạnh + mã giảm ≥ 30% từ đỉnh 52 tuần
+// nhưng giá còn ≥ 90% MA200 → giữ 3 tháng TB +12,6% (75% có lãi), 6 tháng +20% (69%); 10% tệ nhất ≤ −27%
+function longDip(bars, ra, sym, mreg, nsc) {
+  if (mreg !== 0 || bars.length < 210) return null;
+  const n = bars.length - 1, p = bars[n].c, hi = Math.max(...bars.slice(Math.max(0, n - 250)).map(x => x.h));
+  const ma200 = bars.slice(n - 199).reduce((a, x) => a + x.c, 0) / 200, dd = (p / hi - 1) * 100;
+  const liq = LIQ.get(sym) || 0;
+  if (dd > -30 || p < ma200 * 0.9 || liq < 20e9 || p < 5) return null;
+  if (nsc && (nsc.severe || nsc.label === 'Tiêu cực')) return null;
+  if (ra && ((ra.roe != null && ra.roe < 0.08) || (ra.npGrowth != null && ra.npGrowth < -0.3))) return null;   // doanh nghiệp đang xấu đi: loại
+  return { dd, ma200, hi, liq };
+}
+function longDipStages(price, ld) {
+  const f = x => +(+x).toFixed(2);
+  return { mode: 'diplong', steps: [
+    { w: '1/3', t: `Mua 1/3 quanh ${f(price)} (đã giảm ${Math.abs(ld.dd).toFixed(0)}% từ đỉnh ${f(ld.hi)}, giá vẫn giữ quanh MA200 ${f(ld.ma200)}).` },
+    { w: '1/3', t: 'Mua 1/3 sau 2–3 tuần nếu doanh nghiệp không có tin xấu, kể cả khi giá thấp hơn (tích luỹ dần, không dùng margin).' },
+    { w: '1/3', t: 'Mua 1/3 cuối khi VN-Index có tín hiệu tạo đáy (phiên tăng mạnh kèm khối lượng lớn) hoặc sau 4–6 tuần.' }],
+    cancel: `Nắm giữ 3–6 tháng. Lịch sử 150 mã: 3 tháng TB +12,6% (75% có lãi), 6 tháng +20% (69%), nhưng 10% số lần lỗ ≥ 27%. Thoát nếu giá trung bình lỗ quá 20%, hoặc khi kết quả kinh doanh xấu đi; chốt dần khi lãi 20–25%.` };
+}
 function dipStages(price) {
   const f = x => +(+x).toFixed(2);
   return { mode: 'dip', steps: [{ w: '1/2', t: `Mua tối đa 1/2 khối lượng bình thường quanh ${f(price)}. Nghiên cứu 150 mã: kiểu này giữ 10 phiên lãi TB khoảng +4%, 74% số lần có lãi, nhưng 10% số lần lỗ từ 3,8% trở lên.` }, { w: '1/2', t: 'Chỉ mua thêm khi VN-Index có phiên hồi mạnh kèm khối lượng (xác nhận đáy), không bình quân giá khi đang giảm.' }],
@@ -982,6 +1004,7 @@ async function ratiosRaw(sym) {
 /* ---------- phân loại cổ phiếu: nên mua / chờ / theo dõi / tránh ---------- */
 const CATS = [
   { k: 'buy', t: 'Đủ điều kiện mua', d: 'Xu hướng tăng, tín hiệu tích cực, mạnh hơn thị trường, ngành đang dẫn dắt/mạnh lên/trung tính, giá đang ở vùng mua hoặc vừa vượt đỉnh kèm khối lượng lớn.' },
+  { k: 'diplong', t: 'Bắt đáy tích luỹ dài hạn (3–6 tháng)', d: 'Chỉ xuất hiện khi VN-Index giảm mạnh: mã thanh khoản lớn đã giảm ≥ 30% từ đỉnh nhưng xu hướng dài hạn chưa gãy (giá quanh MA200), doanh nghiệp không xấu đi. Nghiên cứu 150 mã 2021–2026: 3 tháng TB +12,6% (75% có lãi), 6 tháng +20%; rủi ro: 10% số lần lỗ ≥ 27%. Mua chia 3 lần trong 4–6 tuần, không dùng margin.' },
   { k: 'dip', t: 'Bắt đáy có kỷ luật', d: 'Chỉ xuất hiện khi VN-Index giảm mạnh: mã thanh khoản lớn bị bán quá đà (RSI < 30). Nghiên cứu 150 mã: giữ 10 phiên lãi TB khoảng +4%, 74% số lần có lãi. Mua tỷ trọng nhỏ, cắt lỗ 7%, chốt khi hồi 4–6% hoặc sau 10 phiên.' },
   { k: 'wait', t: 'Chờ điểm mua', d: 'Mã khoẻ nhưng giá đã chạy xa vùng mua hoặc đang quá mua: chờ điều chỉnh về vùng mua.' },
   { k: 'watch', t: 'Theo dõi, sắp có tín hiệu', d: 'Đang tích luỹ sát kháng cự hoặc vừa có tín hiệu đảo chiều sớm: mua khi vượt điểm xác nhận.' },
@@ -1014,14 +1037,16 @@ async function classify() {
         const candidate = !cat && pl.trend === 'up' && sb >= 1;
         const nearBrk = pl.brk && pl.brk.dist <= 3 && sb >= 1 && p > pl.ma20, early = (sig('macdUp') || sig('golden')) && rs20 > -5;
         if (!cat && !candidate && !nearBrk && !early) return { skip: 1 };
-        if (cat !== 'avoid') await ratios(s.s).catch(() => null);
+        if (cat !== 'avoid' || ctx.mreg === 0) await ratios(s.s).catch(() => null);
         const nsc = await stockNewsScore(s.s, cat !== 'avoid');
         const ss = scoreFor(s.s, bars, pl, a, ctx, q.quad, nsc);
         const ra = (cache.get('r:' + s.s) || {}).v;
         const qa = qualityFor(s.s, bars, pl, s, rs20);
         const chk = buyChecks({ pl, a, sb, rs20, quad: q.quad, ss, nsc, ra, mr: ctx.mreg, q: qa, mdist: ctx.mdist, fnet: fnetOf(s) });
+        const ld = longDip(bars, ra, s.s, ctx.mreg, nsc);
+        if (ld && cat !== 'buy') { cat = 'diplong'; why = `Giảm ${Math.abs(ld.dd).toFixed(0)}% từ đỉnh, giá vẫn quanh MA200 ${ld.ma200.toFixed(2)}${ra && ra.roe != null ? `, ROE ${(ra.roe * 100).toFixed(0)}%` : ''}: tích luỹ dần, giữ 3–6 tháng`; }
         if (nsc.severe || (cat === 'dip' && nsc.label === 'Tiêu cực')) { cat = 'avoid'; why = nsc.severe ? `Tin rất xấu: “${nsc.severe.title.slice(0, 80)}”` : 'Tin tiêu cực gần đây: không bắt đáy'; }
-        else if (cat === 'dip') { /* giữ nhóm bắt đáy */ }
+        else if (cat === 'dip' || cat === 'diplong') { /* giữ nhóm bắt đáy */ }
         else if (!cat && chk.all) { cat = 'buy'; why = chk.breakout ? `Vượt đỉnh 20 phiên, khối lượng ×${a.volRatio.toFixed(1)}` : `Giá đang trong vùng mua ${pl.pull.lo.toFixed(2)}–${pl.pull.hi.toFixed(2)}`; why += ` · đạt đủ ${chk.list.filter(x => !x.soft).length} điều kiện`; }
         else if (!cat && chk.onlyChase) { cat = 'wait'; why = `Chờ xác nhận, không mua đuổi: ${qa.chase.why.join(', ')}. Mua chia phần theo kế hoạch`; }
         else if (!cat && candidate && !chk.hardMiss.length && chk.miss.length <= 4) { cat = 'wait'; why = 'Còn thiếu: ' + chk.miss.map(x => x.t.split(' (')[0].toLowerCase()).join('; '); }
@@ -1038,7 +1063,7 @@ async function classify() {
           news: nsc.n ? { label: nsc.label, severe: !!nsc.severe, flag: nsc.flags[0] && nsc.flags[0].title } : null,
           pull: pl.pull && { lo: pl.pull.lo, hi: pl.pull.hi, stop: pl.pull.stop, t1: pl.pull.t1, rr: pl.pull.rr }, brk: pl.brk && { entry: pl.brk.entry, stop: pl.brk.stop, t1: pl.brk.t1 },
           tt: qa ? qa.tt.pass + '/' + qa.tt.total : null, flags: qa ? qa.flags.map(f => f.t) : [], vcp: qa && qa.vcp, chase: qa ? qa.chase.on : false, small: qa && (qa.small || qa.ceilRun >= 2),
-          stages: cat === 'dip' ? dipStages(p) : stagePlan(pl, qa, s, q.quad, ctx.mreg, s.s), spk: spikeShort(qa && qa.spike) };
+          stages: cat === 'diplong' ? longDipStages(p, ld) : cat === 'dip' ? dipStages(p) : stagePlan(pl, qa, s, q.quad, ctx.mreg, s.s), spk: spikeShort(qa && qa.spike) };
       } catch { return null; }
     });
     const scanned = rows.filter(Boolean).length, ok = rows.filter(r => r && !r.skip);
@@ -1529,7 +1554,7 @@ function journalSnap(cls, m) {
   const day = vnDay(Date.now()), J = ACC.data.journal = ACC.data.journal || [];
   if (J.length && J[J.length - 1].d === day) return;
   const pick = [];
-  for (const g of cls.groups) if (g.k === 'buy' || g.k === 'dip') for (const r of g.rows.slice(0, 15)) pick.push({ d: day, s: r.s, k: g.k, m: r.stages ? r.stages.mode : '', p: r.last, sc: r.sscore });
+  for (const g of cls.groups) if (g.k === 'buy' || g.k === 'dip' || g.k === 'diplong') for (const r of g.rows.slice(0, 15)) pick.push({ d: day, s: r.s, k: g.k, m: r.stages ? r.stages.mode : '', p: r.last, sc: r.sscore });
   if (!pick.length) pick.push({ d: day, s: '-', k: 'none', p: 0 });    // đánh dấu ngày đã ghi
   J.push(...pick); if (J.length > 6000) J.splice(0, J.length - 6000);
   accSave(); log(`Nhật ký: ghi ${pick.length} khuyến nghị ngày ${day}`);

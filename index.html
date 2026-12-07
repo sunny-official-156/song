@@ -246,7 +246,7 @@ textarea{width:100%;min-height:90px;background:var(--bg);border:1px solid var(--
 .sc:hover{border-color:var(--acc)}
 .sc .t{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.sc .t b{font-size:16px}
 .sc .w{font-size:13px;margin:3px 0}.sc .l{font-size:12px;color:var(--mut)}.sc .l b{color:var(--ink);font-weight:600}
-.col.buy{border-top:3px solid var(--up)}.col.dip{border-top:3px solid #c4adff}.col.wait{border-top:3px solid var(--rf)}.col.watch{border-top:3px solid var(--acc)}
+.col.buy{border-top:3px solid var(--up)}.col.dip{border-top:3px solid #c4adff}.col.diplong{border-top:3px solid #8f7dff}.col.wait{border-top:3px solid var(--rf)}.col.watch{border-top:3px solid var(--acc)}
 .more{background:none;border:1px solid var(--ln);border-radius:8px;color:var(--mut);padding:7px;width:100%;cursor:pointer}
 </style>
 <section id="v-pick" class="view">
@@ -1363,7 +1363,7 @@ function renderCls() {
     ${x.news && (x.news.severe || x.news.label !== 'Trung tính') ? `<div style="font-size:12px;margin-top:2px" class="${x.news.severe || x.news.label === 'Tiêu cực' ? 'dn' : 'up'}">${x.news.severe ? '⚠ Tin rất xấu' : x.news.label === 'Tiêu cực' ? '▼ Tin tiêu cực' : '▲ Tin tích cực'}${x.news.flag && x.news.label !== 'Tích cực' ? ': ' + esc(x.news.flag.slice(0, 70)) : ''}</div>` : ''}
     <div class="w">${esc(x.why)}${x.ok != null ? ` <span class="mut" style="font-size:12px">· ${x.ok}/${x.total} điều kiện</span>` : ''}${x.win != null ? ` <span class="mut" style="font-size:12px">· lịch sử thắng ${x.win.toFixed(0)}%</span>` : ''}${x.tt ? ` <span class="mut" style="font-size:12px">· Minervini ${x.tt}</span>` : ''}${x.vcp ? ' <span class="up" style="font-size:12px">· nền VCP</span>' : ''}${x.flags && x.flags.length ? ` <span class="dn" style="font-size:12px">· ⚠ ${esc(x.flags[0].split(':')[0])}</span>` : ''}</div>
     <div class="l">${x.pull ? `Vùng mua <b class="up">${x.pull.lo.toFixed(2)}–${x.pull.hi.toFixed(2)}</b> · Cắt lỗ <b class="dn">${x.pull.stop.toFixed(2)}</b> · Mục tiêu <b class="rf">${x.pull.t1.toFixed(2)}</b>` : ''}${x.brk ? `${x.pull ? '<br>' : ''}Mua khi vượt <b style="color:var(--acc)">${x.brk.entry.toFixed(2)}</b> · cắt lỗ ${x.brk.stop.toFixed(2)}` : ''}</div></div>`;
-  $('#clsCols').innerHTML = r.groups.filter(g => g.k !== 'avoid' && (g.k !== 'dip' || g.rows.length)).map(g => {
+  $('#clsCols').innerHTML = r.groups.filter(g => g.k !== 'avoid' && ((g.k !== 'dip' && g.k !== 'diplong') || g.rows.length)).map(g => {
     const rows = flt(g.rows), n = clsMore[g.k] ? rows.length : 8;
     return `<div class="card col ${g.k}"><h3>${esc(g.t)}<span>${rows.length}</span></h3><p>${esc(g.d)}</p>${rows.slice(0, n).map(card).join('') || '<div class="mut" style="font-size:13px">Hiện chưa có mã nào.</div>'}${rows.length > n ? `<button class="more" data-more="${g.k}">Xem thêm ${rows.length - n} mã</button>` : ''}</div>`;
   }).join('');
@@ -1390,8 +1390,8 @@ function holdBox(h) {
 // Gợi ý khối lượng theo rủi ro (mỗi lệnh chỉ chấp nhận mất ~1% tổng tài sản nếu chạm cắt lỗ; tối đa 25% tài sản/mã, 10% khi thị trường yếu)
 function sizeBox(r) {
   if (!(r.buyTone >= 0) || !PF.cashSet) return r.buyTone >= 0 ? '<div class="mut" style="font-size:12.5px;margin:6px 0">Nhập số dư tiền mặt trong tab Danh mục để Sóng gợi ý nên mua bao nhiêu cổ phiếu cho vừa rủi ro.</div>' : '';
-  const pl = r.plan, pu = pl.pull, s = S.map.get(r.symbol) || {}, chase = r.stages && (r.stages.mode === 'chase' || r.stages.mode === 'hot' || r.stages.mode === 'dip');
-  const entry = chase ? pl.price : pu ? pu.hi : pl.price, stop = r.stages && r.stages.mode === 'dip' ? pl.price * 0.93 : chase ? (s.low || pl.price * 0.95) : pu ? pu.stop : pl.brk ? pl.brk.stop : pl.price * 0.93;
+  const pl = r.plan, pu = pl.pull, s = S.map.get(r.symbol) || {}, chase = r.stages && (r.stages.mode === 'chase' || r.stages.mode === 'hot' || r.stages.mode === 'dip' || r.stages.mode === 'diplong');
+  const entry = chase ? pl.price : pu ? pu.hi : pl.price, stop = r.stages && r.stages.mode === 'diplong' ? pl.price * 0.8 : r.stages && r.stages.mode === 'dip' ? pl.price * 0.93 : chase ? (s.low || pl.price * 0.95) : pu ? pu.stop : pl.brk ? pl.brk.stop : pl.price * 0.93;
   if (!(entry > stop)) return '';
   const held = PF.list.reduce((a, h) => { const x = S.map.get(h.s); return a + h.q * (x ? (x.last || x.ref) : h.p) * 1000; }, 0), nav = held + PF.cash;
   const risk = +store.get('riskPct', 1) * (r.stages && r.stages.mode === 'dip' ? 0.5 : 1), weak = /giảm|yếu/i.test(r.marketLabel || ''), cap = nav * (weak ? 0.10 : 0.25);
@@ -1401,7 +1401,7 @@ function sizeBox(r) {
   const val = q * entry * 1000, loss = q * (entry - stop) * 1000;
   return `<div class="act t0" style="padding:8px 12px;font-size:13px"><span class="mut" style="font-size:12px">Nên mua bao nhiêu (quản lý rủi ro)</span>
     <div style="margin-top:3px">Tổng tài sản ${VN(nav)} đ · rủi ro mỗi lệnh <select id="riskSel" style="font-size:12px;padding:1px 4px;width:auto;height:auto;min-height:0;display:inline-block">${[0.5, 1, 1.5, 2].map(x => `<option value="${x}"${x === +store.get('riskPct', 1) ? ' selected' : ''}>${String(x).replace('.', ',')}%</option>`).join('')}</select></div>
-    ${q >= 100 ? `<div style="margin-top:3px">Tối đa <b style="display:inline;font-size:14px" class="up">${VN(q)} CP</b> (~${VN(val)} đ, ${(val / nav * 100).toFixed(0)}% tài sản, theo ${why})${chase ? `; hôm nay chỉ mua phần đầu khoảng ${VN(Math.max(100, Math.floor(q / (r.stages.mode === 'chase' ? 300 : 200)) * 100))} CP` : r.stages && r.stages.steps.length > 1 ? `; chia 2 lần: lần đầu ${VN(Math.ceil(q / 200) * 100)} CP, lần sau ${VN(q - Math.ceil(q / 200) * 100)} CP` : ''}. Nếu chạm cắt lỗ ${stop.toFixed(2)} chỉ mất khoảng <b style="display:inline;font-size:13px" class="dn">${VN(loss)} đ</b>.</div>` : `<div class="dn" style="margin-top:3px">Không đủ tiền hoặc điểm cắt lỗ quá xa để mua 1 lô (100 CP) trong mức rủi ro này.</div>`}</div>`;
+    ${q >= 100 ? `<div style="margin-top:3px">Tối đa <b style="display:inline;font-size:14px" class="up">${VN(q)} CP</b> (~${VN(val)} đ, ${(val / nav * 100).toFixed(0)}% tài sản, theo ${why})${chase ? `; hôm nay chỉ mua phần đầu khoảng ${VN(Math.max(100, Math.floor(q / (r.stages.mode === 'chase' || r.stages.mode === 'diplong' ? 300 : 200)) * 100))} CP` : r.stages && r.stages.steps.length > 1 ? `; chia 2 lần: lần đầu ${VN(Math.ceil(q / 200) * 100)} CP, lần sau ${VN(q - Math.ceil(q / 200) * 100)} CP` : ''}. Nếu chạm cắt lỗ ${stop.toFixed(2)} chỉ mất khoảng <b style="display:inline;font-size:13px" class="dn">${VN(loss)} đ</b>.</div>` : `<div class="dn" style="margin-top:3px">Không đủ tiền hoặc điểm cắt lỗ quá xa để mua 1 lô (100 CP) trong mức rủi ro này.</div>`}</div>`;
 }
 document.addEventListener('change', e => { if (e.target && e.target.id === 'riskSel') { store.set('riskPct', +e.target.value); if (D.sym) loadPlan(D.sym); } });
 async function loadPlan(sym) {
@@ -1423,7 +1423,8 @@ async function loadPlan(sym) {
       ${r.hold ? holdBox(r.hold) : ''}
       <div class="vbig ${TONEC[r.buyTone]}" style="font-size:16px">Mua mới: ${esc(r.buyView)} <span class="mut" style="font-size:12px;font-weight:500">· xu hướng ${esc(pl.trendLabel.toLowerCase())}</span></div>
       ${r.checks ? `<div class="mut" style="font-size:12px">Điều kiện mua (đạt ${r.checks.filter(c => c.ok && !c.soft).length}/${r.checks.filter(c => !c.soft).length}):</div><div class="chk2">${r.checks.map(c => `<span class="${c.ok ? '' : 'no'}"><b class="${c.ok ? 'up' : c.soft ? 'rf' : 'dn'}">${c.ok ? '✓' : c.soft ? '!' : '✗'}</b>${esc(c.t)}${c.hard && !c.ok ? ' <span class="dn" style="font-size:11px">(bắt buộc)</span>' : ''}${c.soft && !c.ok ? ' <span class="rf" style="font-size:11px">(chỉ mua ít)</span>' : ''}</span>`).join('')}</div>` : ''}
-      ${r.stages && r.buyTone >= 0 ? `<div class="act ${r.stages.mode === 'chase' ? 't0' : 't1'}" style="padding:8px 12px"><span class="mut" style="font-size:12px">${r.stages.mode === 'chase' ? 'Kế hoạch mua chia phần (không mua đuổi một lần)' : r.stages.mode === 'hot' ? 'Phiên bứt phá ở mã lớn: kế hoạch mua' : r.stages.mode === 'dip' ? 'Bắt đáy có kỷ luật (lướt nhịp hồi, tỷ trọng nhỏ)' : 'Kế hoạch mua chia phần'}</span>${r.stages.steps.map(x => `<div style="font-size:13px;margin-top:4px"><b style="display:inline;font-size:13px" class="${x.w === '0' ? 'dn' : 'up'}">${x.w === '0' ? 'Hôm nay' : 'Phần ' + esc(x.w)}</b> · ${esc(x.t)}</div>`).join('')}${r.stages.cancel ? `<div style="font-size:12.5px;margin-top:4px" class="dn">${esc(r.stages.cancel)}</div>` : ''}</div>` : ''}
+      ${r.stages && r.buyTone >= 0 ? `<div class="act ${r.stages.mode === 'chase' ? 't0' : 't1'}" style="padding:8px 12px"><span class="mut" style="font-size:12px">${r.stages.mode === 'chase' ? 'Kế hoạch mua chia phần (không mua đuổi một lần)' : r.stages.mode === 'hot' ? 'Phiên bứt phá ở mã lớn: kế hoạch mua' : r.stages.mode === 'dip' ? 'Bắt đáy có kỷ luật (lướt nhịp hồi, tỷ trọng nhỏ)' : r.stages.mode === 'diplong' ? 'Bắt đáy tích luỹ dài hạn (giữ 3–6 tháng)' : 'Kế hoạch mua chia phần'}</span>${r.stages.steps.map(x => `<div style="font-size:13px;margin-top:4px"><b style="display:inline;font-size:13px" class="${x.w === '0' ? 'dn' : 'up'}">${x.w === '0' ? 'Hôm nay' : 'Phần ' + esc(x.w)}</b> · ${esc(x.t)}</div>`).join('')}${r.stages.cancel ? `<div style="font-size:12.5px;margin-top:4px" class="dn">${esc(r.stages.cancel)}</div>` : ''}</div>` : ''}
+      ${r.longView && r.stages !== r.longStages && !(r.stages && r.stages.mode === 'diplong') ? `<div class="act t0" style="padding:8px 12px;font-size:13px">📅 ${esc(r.longView)}. ${esc(r.longStages.cancel)}</div>` : ''}
       ${sizeBox(r)}
       ${r.quality ? `<div class="qbox">
         <div><b class="${r.quality.flags.length ? 'dn' : 'up'}">${r.quality.flags.length ? '⚠ Dấu hiệu bị xả hàng' : '✓ Chưa thấy dấu hiệu bị xả hàng'}</b>${r.quality.flags.map(f => `<div class="dn" style="font-size:13px">• ${esc(f.t)}</div>`).join('')}</div>
@@ -1785,7 +1786,7 @@ function onRadar(e) {
 function loadRadar() { fetch('/api/radar').then(r => r.json()).then(j => { RAD.list = j.list || []; renderRadar(); }).catch(() => renderRadar()); }
 loadRadar();
 // Nhật ký khuyến nghị: web tự ghi các mã được khuyến nghị lúc 14:40 mỗi ngày và chấm kết quả về sau
-const JN_LABEL = { buy: 'Đủ điều kiện mua', buy_hot: 'Mua phiên bứt phá (mã lớn)', dip: 'Bắt đáy có kỷ luật' }, JN_H = [['w1', '1 tuần'], ['w2', '2 tuần'], ['m1', '1 tháng'], ['m3', '3 tháng'], ['m6', '6 tháng']];
+const JN_LABEL = { buy: 'Đủ điều kiện mua', buy_hot: 'Mua phiên bứt phá (mã lớn)', dip: 'Bắt đáy có kỷ luật', diplong: 'Bắt đáy tích luỹ dài hạn' }, JN_H = [['w1', '1 tuần'], ['w2', '2 tuần'], ['m1', '1 tháng'], ['m3', '3 tháng'], ['m6', '6 tháng']];
 function loadJournal() {
   fetch('/api/journal').then(r => r.json()).then(j => {
     $('#jnMsg').textContent = j.since ? `· ghi từ ${j.since.split('-').reverse().join('/')} · ${j.entries} lượt` : '';
