@@ -934,6 +934,32 @@ async function chaseStudy(top = 150) {
   });
 }
 
+/* ---------- Nghiên cứu: dấu hiệu XẢ HÀNG có báo trước nhịp giảm không ---------- */
+async function distStudy(top = 150) {
+  return cached('diststudy:' + top, 6 * 3600e3, async () => {
+    const b = await getBoard();
+    const list = b.stocks.filter(s => /^[A-Z0-9]{3}$/.test(s.s)).sort((x, y) => rankVal(y) - rankVal(x)).slice(0, top);
+    const H = { d10: 10, m1: 21, m3: 63 }, K = ['base', 'ddays', 'wick', 'churn', 'failbrk', 'two_plus', 'any_near_high'];
+    const G = Object.fromEntries(K.map(k => [k, Object.fromEntries(Object.keys(H).map(h => [h, []]))]));
+    await pool(list, 6, async s => {
+      let bars; try { bars = (await history(s.s, '1D', 2000)).bars; } catch { return; }
+      const C = bars.map(x => x.c), last = {};
+      for (let i = 210; i < bars.length - 10; i++) {
+        const a = TA.distAt(bars, i); if (!a) continue;
+        const add = k => { if (last[k] != null && i - last[k] < 10) return; last[k] = i; for (const [h, n] of Object.entries(H)) if (i + n < bars.length) G[k][h].push((C[i + n] / C[i] - 1) * 100); };
+        if (i % 10 === 0) add('base');
+        let cnt = 0; for (const k of ['ddays', 'wick', 'churn', 'failbrk']) if (a[k]) { add(k); cnt++; }
+        if (cnt >= 2) add('two_plus');
+        const hi = Math.max(...bars.slice(i - 120, i + 1).map(x => x.h));
+        if (cnt && C[i] >= hi * 0.9) add('any_near_high');
+      }
+    });
+    const sum = L => L.length >= 5 ? { n: L.length, avg: +(L.reduce((a, x) => a + x, 0) / L.length).toFixed(2), med: +[...L].sort((a, z) => a - z)[Math.floor(L.length / 2)].toFixed(1), win: Math.round(L.filter(x => x > 0).length / L.length * 100) } : (L.length ? { n: L.length } : null);
+    const out = {}; for (const k of K) out[k] = Object.fromEntries(Object.keys(H).map(h => [h, sum(G[k][h])]));
+    return { t: Date.now(), stocks: list.length, note: 'Giả sử mua ở giá đóng cửa phiên có dấu hiệu xả, giữ 10 phiên / 1 / 3 tháng; nếu thấp hơn nền thì dấu hiệu có ích (nên tránh/bán). any_near_high: có dấu hiệu khi giá cách đỉnh 6 tháng ≤ 10%.', groups: out };
+  });
+}
+
 /* ---------- Tab "Gom / Xả": quét các mã thanh khoản có dấu hiệu gom hàng hoặc xả hàng ---------- */
 async function accDist() {
   return cached('accdist', inSession() ? 4 * 60e3 : 30 * 60e3, async () => {
@@ -1863,6 +1889,7 @@ async function handle(req, res) {
     if (p.startsWith('/api/auth/') || p === '/api/sync') return await handleAccount(req, res, p);
     if (p.startsWith('/api/push/')) return await handlePush(req, res, p);
     if (p === '/api/journal') return json(res, await journalReport());
+    if (p === '/api/research/dist') return json(res, await distStudy(Math.max(20, Math.min(400, +u.searchParams.get('top') || 150))));
     if (p === '/api/accdist') return json(res, await accDist());
     if (p === '/api/research/accum') return json(res, await accumStudy(Math.max(20, Math.min(400, +u.searchParams.get('top') || 150))));
     if (p === '/api/research/diplong') return json(res, await dipLongStudy(Math.max(20, Math.min(400, +u.searchParams.get('top') || 150))));
