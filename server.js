@@ -898,6 +898,42 @@ async function chaseStudy(top = 150) {
   });
 }
 
+/* ---------- Nghiên cứu: bắt đáy giữ dài hạn (1, 3, 6 tháng) ---------- */
+async function dipLongStudy(top = 150) {
+  return cached('diplong:' + top, 6 * 3600e3, async () => {
+    const b = await getBoard(), ib = (await history('VNINDEX', '1D', 2000)).bars, reg = TA.regimeSeries(ib);   // ~5,5 năm, có cả đợt giảm 2022
+    const regByDay = new Map(ib.map((x, i) => [dayKey(x.t), reg[i] == null ? null : TA.regIdx(reg[i])]));
+    const idxDD = new Map(ib.map((x, i) => { const hi = Math.max(...ib.slice(Math.max(0, i - 250), i + 1).map(z => z.h)); return [dayKey(x.t), (x.c / hi - 1) * 100]; }));
+    const list = b.stocks.filter(s => /^[A-Z0-9]{3}$/.test(s.s)).sort((x, y) => rankVal(y) - rankVal(x)).slice(0, top);
+    const H = { m1: 21, m3: 63, m6: 126 };
+    const K = ['base', 'crash_all', 'crash_rsi30', 'crash_dd30', 'crash_dd30_above_ma200', 'crash_dd50', 'idx_dd20_all', 'idx_dd20_rsi30', 'idx_dd20_big'];
+    const G = Object.fromEntries(K.map(k => [k, Object.fromEntries(Object.keys(H).map(h => [h, []]))]));
+    await pool(list, 6, async s => {
+      let bars; try { bars = (await history(s.s, '1D', 2000)).bars; } catch { return; }
+      const C = bars.map(x => x.c), R = TA.rsi(C), M200 = TA.sma(C, 200), big = (LIQ.get(s.s) || s.val || 0) >= 100e9;
+      let lastAdd = {};   // tránh đếm trùng: mỗi nhóm cách nhau ≥ 10 phiên trên cùng một mã
+      for (let i = 250; i < bars.length - 21; i++) {
+        const d = dayKey(bars[i].t), rg = regByDay.get(d), idd = idxDD.get(d); if (rg == null) continue;
+        const hi = Math.max(...bars.slice(i - 250, i + 1).map(x => x.h)), dd = (C[i] / hi - 1) * 100;
+        const add = k => { if (lastAdd[k] != null && i - lastAdd[k] < 10) return; lastAdd[k] = i; for (const [h, n] of Object.entries(H)) if (i + n < bars.length) G[k][h].push((C[i + n] / C[i] - 1) * 100); };
+        if (i % 10 === 0) add('base');
+        if (rg === 0) {
+          add('crash_all');
+          if (R[i] != null && R[i] < 30) add('crash_rsi30');
+          if (dd <= -30) { add('crash_dd30'); if (M200[i] != null && C[i] > M200[i] * 0.9) add('crash_dd30_above_ma200'); }
+          if (dd <= -50) add('crash_dd50');
+        }
+        if (idd != null && idd <= -20) { add('idx_dd20_all'); if (R[i] != null && R[i] < 30) add('idx_dd20_rsi30'); if (big) add('idx_dd20_big'); }
+      }
+    });
+    const sum = L => L.length >= 5 ? { n: L.length, avg: +(L.reduce((a, x) => a + x, 0) / L.length).toFixed(2), med: +[...L].sort((a, z) => a - z)[Math.floor(L.length / 2)].toFixed(1), win: Math.round(L.filter(x => x > 0).length / L.length * 100),
+      p10: +[...L].sort((a, z) => a - z)[Math.floor(L.length * 0.1)].toFixed(1) } : (L.length ? { n: L.length } : null);
+    const out = {}; for (const k of K) out[k] = Object.fromEntries(Object.keys(H).map(h => [h, sum(G[k][h])]));
+    const span = ib.length ? `${dayKey(ib[0].t)} → ${dayKey(ib[ib.length - 1].t)}` : '';
+    return { t: Date.now(), stocks: list.length, span, note: 'Mua giá đóng cửa, giữ 1 tháng (21 phiên) / 3 tháng (63) / 6 tháng (126). Mỗi mã mỗi nhóm cách nhau ≥ 10 phiên. dd: giảm từ đỉnh 52 tuần của mã; idx_dd20: VN-Index đã giảm ≥ 20% từ đỉnh 52 tuần; big: thanh khoản ≥ 100 tỷ.', groups: out };
+  });
+}
+
 /* ---------- Nghiên cứu: mua khi thị trường giảm mạnh ("bắt đáy") có hiệu quả không, mua mã nào ---------- */
 async function dipStudy(top = 150) {
   return cached('dipstudy:' + top, 6 * 3600e3, async () => {
@@ -1689,6 +1725,7 @@ async function handle(req, res) {
     }
     if (p.startsWith('/api/auth/') || p === '/api/sync') return await handleAccount(req, res, p);
     if (p.startsWith('/api/push/')) return await handlePush(req, res, p);
+    if (p === '/api/research/diplong') return json(res, await dipLongStudy(Math.max(20, Math.min(400, +u.searchParams.get('top') || 150))));
     if (p === '/api/research/dip') return json(res, await dipStudy(Math.max(20, Math.min(400, +u.searchParams.get('top') || 150))));
     if (p === '/api/research/ratios') return json(res, await ratiosRaw(cleanSym(u.searchParams.get('symbol') || 'FPT')));
     if (p === '/api/research/chase') return json(res, await chaseStudy(Math.max(20, Math.min(400, +u.searchParams.get('top') || 150))));
