@@ -61,6 +61,15 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid 
 .breadth{margin:0 max(2vw,12px) 8px;display:flex;height:26px;border-radius:6px;overflow:hidden;font-size:12px;font-weight:700}
 .breadth div{display:flex;align-items:center;justify-content:center;color:#05070a;white-space:nowrap;overflow:hidden;transition:flex-basis .4s}
 .view{display:none}.view.on{display:block}
+.wlbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:0 max(2vw,12px) 10px}
+.wlbar .chip b{font-weight:600;margin-left:4px;color:var(--mut)}
+.wlbar .tool{background:none;border:1px dashed var(--ln);border-radius:999px;color:var(--mut);padding:6px 12px;cursor:pointer;font-size:13px;min-height:34px}
+.wlbar .tool:hover{color:var(--ink);border-color:var(--acc)}
+#wlPop{position:fixed;z-index:120;background:var(--pn);border:1px solid #2b3746;border-radius:10px;box-shadow:0 14px 40px rgba(0,0,0,.6);padding:10px;width:250px}
+#wlPop h4{margin:0 0 6px;font-size:13px;color:var(--mut);font-weight:600}
+#wlPop label{display:flex;gap:8px;align-items:center;padding:6px 4px;cursor:pointer;border-radius:6px;font-size:14px}#wlPop label:hover{background:var(--pn2)}
+#wlPop form{display:flex;gap:6px;margin-top:6px}#wlPop input[type=text]{flex:1;min-width:0;background:var(--bg);border:1px solid var(--ln);border-radius:6px;padding:7px 8px;font-size:14px}
+#wlPop button{background:var(--acc);border:0;border-radius:6px;color:#04101f;font-weight:700;padding:0 10px;cursor:pointer}
 </style>
 <nav class="tabs" id="tabs">
   <button data-v="board" class="on">Bảng giá</button>
@@ -81,6 +90,7 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid 
   <label class="chk"><input type="checkbox" id="book"> Dư mua/bán</label>
   <span id="cnt" class="mut"></span>
 </div>
+<div class="wlbar" id="wlBar" hidden></div>
 <div id="breadth" class="breadth"></div>
 
 <style>
@@ -177,7 +187,7 @@ textarea{width:100%;min-height:90px;background:var(--bg);border:1px solid var(--
         <div class="note">Cảnh báo chạy khi trang web đang mở (trên máy tính hoặc điện thoại). Ngoài ra web tự cảnh báo khi mã trong danh mục thủng điểm cắt lỗ.</div>
       </div>
     </div>
-    <details class="card" style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">Sao lưu / chuyển danh mục sang máy khác</summary>
+    <details class="card" style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">Sao lưu / chuyển danh mục, cảnh báo và danh sách theo dõi sang máy khác</summary>
       <p class="mut" style="font-size:13px">Danh mục và cảnh báo lưu ngay trên trình duyệt này. Muốn dùng trên máy khác: bấm Sao chép, gửi đoạn mã sang máy kia, dán vào ô dưới rồi bấm Nhập.</p>
       <textarea id="pfJson" spellcheck="false"></textarea>
       <div class="pfadd" style="margin-top:8px"><button class="btn" type="button" id="pfCopy">Sao chép</button><button class="btn" type="button" id="pfImport" style="background:var(--pn2);color:var(--ink);border:1px solid var(--ln)">Nhập</button><span class="mut" id="pfJmsg"></span></div>
@@ -391,6 +401,7 @@ textarea{width:100%;min-height:90px;background:var(--bg);border:1px solid var(--
 .act ul{margin:6px 0 0;padding-left:18px}
 </style>
 <div id="toasts" aria-live="polite"></div>
+<div id="wlPop" hidden></div>
 <div id="scrim" hidden></div>
 <aside id="dw" hidden aria-label="Chi tiết mã">
   <div class="dh">
@@ -477,10 +488,14 @@ const store = {
 const S = {
   map: new Map(), indices: [], board: null, view: 'board',
   ex: store.get('ex', 'ALL'), q: '', sort: store.get('sort', { k: 'val', d: -1 }),
-  watch: new Set(store.get('watch', ['FPT', 'HPG', 'VCB', 'MWG', 'SSI'])), book: store.get('book', false),
+  wls: store.get('wls', null) || { 'Theo dõi chung': store.get('watch', ['FPT', 'HPG', 'VCB', 'MWG', 'SSI']) }, book: store.get('book', false),
   scan: null, scanF: new Set(), scanSort: { k: 'score', d: -1 }, sec: '', secNames: null,
 };
 
+S.wl = store.get('wl', Object.keys(S.wls)[0]); if (!S.wls[S.wl]) S.wl = Object.keys(S.wls)[0];
+const wlSave = () => { store.set('wls', S.wls); store.set('wl', S.wl); };
+const W = () => new Set(S.wls[S.wl] || []);
+const inAny = sym => Object.values(S.wls).some(a => a.includes(sym));
 /* ---- định dạng ---- */
 const P = x => x > 0 ? x.toFixed(2) : '';
 const V = x => x > 0 ? Math.round(x).toLocaleString('en-US') : '';
@@ -500,7 +515,7 @@ const fnet = s => (s.fbv || 0) - (s.fsv || 0);
 
 /* ---- cột bảng giá ---- */
 const COLS = [
-  { k: 'star', h: '', v: s => S.watch.has(s.s) ? '★' : '☆', c: s => 'st' + (S.watch.has(s.s) ? ' on' : '') },
+  { k: 'star', h: '', v: s => inAny(s.s) ? '★' : '☆', c: s => 'st' + (inAny(s.s) ? ' on' : '') },
   { k: 's', h: 'Mã', v: s => s.s, c: s => 'sym ' + cl(s, s.last), sort: 1 },
   { k: 'ref', h: 'TC', v: s => P(s.ref), c: () => 'rf' },
   { k: 'ceil', h: 'Trần', v: s => P(s.ceil), c: () => 'ce' },
@@ -530,7 +545,7 @@ const sortVal = (s, k) => k === 'fnet' ? fnet(s) : s[k];
 function filtered() {
   const q = fold(S.q.trim());
   let a = [...S.map.values()];
-  if (S.ex === 'WATCH') a = a.filter(s => S.watch.has(s.s));
+  if (S.ex === 'WATCH') { const w = W(); a = a.filter(s => w.has(s.s)); }
   else if (S.ex !== 'ALL') a = a.filter(s => s.ex === S.ex);
   if (q) a = a.filter(s => fold(s.s).startsWith(q) || (q.length > 1 && fold(s.n).includes(q)));
   if (S.sec) a = a.filter(s => s.sec === S.sec);
@@ -550,7 +565,7 @@ function renderBoard() {
   $('#tb tbody').innerHTML = a.map(rowHTML).join('');
   const e = $('#tbEmpty');
   e.hidden = a.length > 0;
-  e.textContent = !S.map.size ? 'Đang tải bảng giá…' : S.ex === 'WATCH' && !S.watch.size ? 'Danh sách theo dõi trống. Bấm ☆ cạnh mã để thêm.' : 'Không có mã phù hợp.';
+  e.textContent = !S.map.size ? 'Đang tải bảng giá…' : S.ex === 'WATCH' && !W().size ? `Danh sách “${S.wl}” đang trống. Bấm ☆ cạnh một mã để thêm vào.` : 'Không có mã phù hợp.';
   $('#cnt').textContent = S.map.size ? `${a.length.toLocaleString('vi-VN')} mã` : '';
 }
 function patchBoard(prev) {
@@ -583,7 +598,7 @@ function breadthOf(a) {
   return o;
 }
 function renderBreadth() {
-  const a = [...S.map.values()].filter(s => S.ex === 'ALL' || S.ex === 'WATCH' ? (S.ex === 'ALL' || S.watch.has(s.s)) : s.ex === S.ex);
+  const w = W(), a = [...S.map.values()].filter(s => S.ex === 'ALL' || S.ex === 'WATCH' ? (S.ex === 'ALL' || w.has(s.s)) : s.ex === S.ex);
   const b = breadthOf(a), tot = b.ce + b.up + b.rf + b.dn + b.fl;
   if (!tot) { $('#breadth').innerHTML = ''; return; }
   const seg = (n, col, lb) => n ? `<div style="flex:0 0 ${(n / tot * 100).toFixed(2)}%;background:${col}" title="${lb}: ${n}">${n / tot > .05 ? `${lb} ${n}` : n / tot > .02 ? n : ''}</div>` : '';
@@ -600,7 +615,7 @@ function li(s, val, cls) { return `<li data-s="${esc(s.s)}"><b>${esc(s.s)}</b><s
 function renderMarket() {
   if (S.view !== 'market') return;
   const all = [...S.map.values()];
-  const a = all.filter(s => S.ex === 'ALL' ? true : S.ex === 'WATCH' ? S.watch.has(s.s) : s.ex === S.ex);
+  const w = W(), a = all.filter(s => S.ex === 'ALL' ? true : S.ex === 'WATCH' ? w.has(s.s) : s.ex === S.ex);
   // bảng sàn
   const rows = ['HOSE', 'HNX', 'UPCOM'].map(ex => [ex, breadthOf(all.filter(s => s.ex === ex))]);
   $('#exTbl').innerHTML = '<tr><th>Sàn</th><th>Số mã</th><th>Trần</th><th>Tăng</th><th>Đứng</th><th>Giảm</th><th>Sàn</th><th>Chưa GD</th><th>GT khớp (tỷ)</th><th>NN ròng (tỷ)</th></tr>' +
@@ -694,8 +709,8 @@ function closeDetail() {
 function liveDetail() {
   const sym = D.sym, s = S.map.get(sym), ix = S.indices.find(x => x.sym === sym);
   $('#dSym').textContent = sym;
-  $('#dwStar').textContent = S.watch.has(sym) ? '★' : '☆';
-  $('#dwStar').style.color = S.watch.has(sym) ? 'var(--rf)' : '';
+  $('#dwStar').textContent = inAny(sym) ? '★' : '☆';
+  $('#dwStar').style.color = inAny(sym) ? 'var(--rf)' : '';
   $('#dwStar').hidden = isIdx(sym);
   if (ix) {
     $('#dName').textContent = ix.name + ' · chỉ số';
@@ -1162,6 +1177,54 @@ $('#scQ').addEventListener('input', e => { S.scanQ = e.target.value.trim(); if (
 
 
 
+
+/* ---- nhiều danh sách theo dõi ---- */
+function renderWlBar() {
+  const bar = $('#wlBar'); bar.hidden = !(S.view === 'board' && S.ex === 'WATCH');
+  if (bar.hidden) return;
+  bar.innerHTML = Object.entries(S.wls).map(([n, a]) => `<button class="chip${n === S.wl ? ' on' : ''}" data-wl="${esc(n)}">${esc(n)}<b>${a.length}</b></button>`).join('') +
+    `<button class="tool" data-act="new">＋ Danh sách mới</button><button class="tool" data-act="ren">Đổi tên</button><button class="tool" data-act="add">Thêm mã</button>${Object.keys(S.wls).length > 1 ? '<button class="tool" data-act="del">Xoá danh sách</button>' : ''}`;
+}
+function wlNew(name) {
+  name = String(name || '').trim().slice(0, 40); if (!name) return null;
+  if (!S.wls[name]) S.wls[name] = [];
+  wlSave(); return name;
+}
+$('#wlBar').addEventListener('click', e => {
+  const c = e.target.closest('[data-wl]'), t = e.target.closest('[data-act]');
+  if (c) { S.wl = c.dataset.wl; wlSave(); renderWlBar(); renderBoard(); renderBreadth(); return; }
+  if (!t) return;
+  const act = t.dataset.act;
+  if (act === 'new') { const n = wlNew(prompt('Tên danh sách mới (ví dụ: Ngân hàng, Lướt sóng, Dài hạn):')); if (n) { S.wl = n; wlSave(); } }
+  if (act === 'ren') { const n = String(prompt('Đổi tên danh sách “' + S.wl + '” thành:', S.wl) || '').trim().slice(0, 40); if (n && n !== S.wl && !S.wls[n]) { S.wls[n] = S.wls[S.wl]; delete S.wls[S.wl]; S.wl = n; wlSave(); } }
+  if (act === 'del') { if (confirm(`Xoá danh sách “${S.wl}” (${(S.wls[S.wl] || []).length} mã)? Các mã không bị ảnh hưởng ở danh sách khác.`)) { delete S.wls[S.wl]; S.wl = Object.keys(S.wls)[0]; wlSave(); } }
+  if (act === 'add') {
+    const raw = prompt(`Thêm mã vào “${S.wl}” (gõ nhiều mã, cách nhau bằng dấu phẩy hoặc khoảng trắng):`) || '';
+    const bad = [];
+    for (const x of raw.toUpperCase().split(/[\s,;]+/).filter(Boolean)) { if (!S.map.has(x)) { bad.push(x); continue; } if (!S.wls[S.wl].includes(x)) S.wls[S.wl].push(x); }
+    wlSave(); if (bad.length) alert('Không tìm thấy mã: ' + bad.join(', '));
+  }
+  renderWlBar(); renderBoard(); renderBreadth();
+});
+let popSym = null;
+function wlPop(sym, anchor) {
+  popSym = sym; const pop = $('#wlPop'), r = anchor.getBoundingClientRect();
+  pop.innerHTML = `<h4>Thêm ${esc(sym)} vào danh sách</h4>` + Object.entries(S.wls).map(([n, a]) => `<label><input type="checkbox" data-wl="${esc(n)}"${a.includes(sym) ? ' checked' : ''}> ${esc(n)} <span class="mut" style="margin-left:auto;font-size:12px">${a.length}</span></label>`).join('') +
+    `<form id="wlNewF"><input type="text" id="wlNewN" placeholder="Danh sách mới…" maxlength="40"><button>Tạo</button></form>`;
+  pop.hidden = false;
+  const w = 250, x = Math.min(innerWidth - w - 8, Math.max(8, r.left)), y = r.bottom + 6 + 260 > innerHeight ? Math.max(8, r.top - pop.offsetHeight - 6) : r.bottom + 6;
+  pop.style.left = x + 'px'; pop.style.top = y + 'px';
+}
+function wlRefresh() {
+  renderWlBar(); renderBreadth();
+  if (S.ex === 'WATCH') renderBoard();
+  else for (const tr of $('#tb tbody').rows) if (tr.dataset.s === popSym) { const s = S.map.get(popSym), td = tr.cells[0]; td.textContent = COLS[0].v(s); td.className = COLS[0].c(s); }
+  if (D.sym) liveDetail();
+}
+$('#wlPop').addEventListener('change', e => { const cb = e.target.closest('[data-wl]'); if (cb) { toggleWatch(popSym, cb.dataset.wl); wlRefresh(); $('#wlPop').querySelector(`[data-wl="${CSS.escape(cb.dataset.wl)}"]`).closest('label').querySelector('span').textContent = S.wls[cb.dataset.wl].length; } });
+$('#wlPop').addEventListener('submit', e => { e.preventDefault(); const n = wlNew($('#wlNewN').value); if (n) { if (!S.wls[n].includes(popSym)) S.wls[n].push(popSym); wlSave(); wlRefresh(); const a = document.activeElement; wlPop(popSym, { getBoundingClientRect: () => $('#wlPop').getBoundingClientRect() }); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') $('#wlPop').hidden = true; });
+document.addEventListener('click', e => { const pop = $('#wlPop'); if (!pop.hidden && !pop.contains(e.target) && !e.target.closest('td.st') && e.target.id !== 'dwStar') pop.hidden = true; });
 /* ---- phân loại cổ phiếu ---- */
 let CLS = null, clsEx = 'ALL', clsMore = {};
 async function loadCls() {
@@ -1199,7 +1262,8 @@ const TONEC = { 1: 'up', 0: 'rf', '-1': 'dn', '-2': 'dn' };
 function holdBox(h) {
   return `<div class="act t${h.tone}"><span class="mut" style="font-size:12px">Khuyến nghị cho mã đang nắm giữ (giá vốn ${f2(h.cost)}, ${h.plp >= 0 ? 'lãi' : 'lỗ'} ${pc(h.plp)})</span>
     <b class="${TONEC[h.tone]}">${esc(h.action)}</b>
-    <div style="font-size:13px;margin-top:4px">Điểm dừng lỗ/chốt lời động: <b style="font-size:13px" class="dn">${f2(h.stop)}</b> (${pc(h.stopPct)})${h.takeProfit.length ? ` · Chốt lời từng phần quanh: ${h.takeProfit.map(v => `<b style="font-size:13px" class="up">${f2(v)}</b>`).join(' / ')}` : ''}</div>
+    ${h.basis ? `<div class="mut" style="font-size:12px">${esc(h.basis)}</div>` : ''}
+    <div style="font-size:13px;margin-top:4px">Điểm dừng (bán nếu đóng cửa dưới): <b style="font-size:13px" class="dn">${f2(h.stop)}</b> (${pc(h.stopPct)})${h.takeProfit.length ? ` · Chốt lời từng phần quanh: ${h.takeProfit.map(v => `<b style="font-size:13px" class="up">${f2(v)}</b>`).join(' / ')}` : ''}</div>
     <ul>${h.why.map(w => `<li>${esc(w)}</li>`).join('')}</ul></div>`;
 }
 async function loadPlan(sym) {
@@ -1287,7 +1351,7 @@ function renderPF() {
       <div style="font-size:13px;margin-bottom:6px">${(wDown * 100).toFixed(0)}% giá trị danh mục nằm ở các mã cần giảm/bán · ${good.length} mã nên nắm giữ · ${tp.length} mã có thể chốt lời một phần</div>
       ${urgent.length ? `<div><b style="font-size:13px">Cần xử lý trước:</b> ${urgent.map(x => `<span class="warn" data-s="${esc(x.s)}" style="cursor:pointer">${esc(x.s)}: ${esc(x.action)}${x.t2 ? ' (chưa về T+2)' : ''}</span>`).join('')}</div>` : ''}
       ${tp.length ? `<div style="margin-top:4px"><b style="font-size:13px">Cân nhắc chốt lời:</b> ${tp.map(x => `<span class="warn g" data-s="${esc(x.s)}" style="cursor:pointer">${esc(x.s)} ${pc(x.plp)}</span>`).join('')}</div>` : ''}
-      <div class="note">Khuyến nghị dựa trên xu hướng, điểm dừng lỗ động (theo giá vốn và đỉnh từ lúc mua), sức mạnh so với thị trường, ngành và trạng thái VN-Index. Bấm vào từng mã để xem lý do và kế hoạch chi tiết. Chỉ để tham khảo, không phải khuyến nghị đầu tư.</div>`;
+      <div class="note">Mã mới mua (≤ 3 phiên) dùng điểm dừng theo giá vốn; mã đã giữ lâu hơn được đánh giá lại hoàn toàn theo thị trường hiện tại (xu hướng, hỗ trợ/kháng cự, sức mạnh so với VN-Index, ngành), giá vốn chỉ để tính lãi/lỗ. Bấm vào từng mã để xem lý do và kế hoạch chi tiết. Chỉ để tham khảo, không phải khuyến nghị đầu tư.</div>`;
   } else $('#pfAdv').hidden = true;
   $('#pfTbl').innerHTML = PF.list.length ? '<thead><tr><th>Mã</th><th>KL</th><th>Giá vốn</th><th>Giá</th><th>Hôm nay</th><th>Giá trị</th><th>Lãi/lỗ</th><th>Tỷ trọng</th><th>Điểm dừng</th><th>Chốt lời</th><th style="text-align:left">Khuyến nghị & lưu ý</th><th></th></tr></thead><tbody>' +
     rows.map(r => {
@@ -1315,7 +1379,7 @@ function renderPF() {
   const ent = Object.entries(by).sort((a, b) => b[1] - a[1]);
   $('#pfSec').innerHTML = ent.length && T.val ? ent.map(([k, v]) => `<div class="wbar"><span>${esc(k)}</span><div><i style="width:${(v / T.val * 100).toFixed(1)}%;${v / T.val > 0.4 ? 'background:var(--rf)' : ''}"></i></div><b>${(v / T.val * 100).toFixed(0)}%</b></div>`).join('') +
     (ent[0][1] / T.val > 0.4 ? `<div class="note" style="color:var(--rf)">Hơn 40% vốn nằm trong ngành ${esc(ent[0][0])}: rủi ro tập trung cao.</div>` : '') : '<span class="mut">Chưa có mã nào.</span>';
-  $('#pfJson').value = JSON.stringify({ port: PF.list, alerts: AL.list });
+  $('#pfJson').value = JSON.stringify({ port: PF.list, alerts: AL.list, watchlists: S.wls });
 }
 function pfStopCheck() {
   for (const h of PF.list) {
@@ -1342,6 +1406,7 @@ $('#pfImport').addEventListener('click', () => {
     const j = JSON.parse($('#pfJson').value);
     if (!Array.isArray(j.port)) throw 0;
     PF.list = j.port.filter(x => x && typeof x.s === 'string' && x.q > 0 && x.p > 0).map(x => ({ s: x.s.toUpperCase().slice(0, 10), q: +x.q, p: +x.p, d: String(x.d || today()).slice(0, 10) }));
+    if (j.watchlists && typeof j.watchlists === 'object') { for (const [n, a] of Object.entries(j.watchlists)) if (Array.isArray(a)) S.wls[String(n).slice(0, 40)] = a.filter(x => typeof x === 'string').map(x => x.toUpperCase().slice(0, 10)); wlSave(); }
     if (Array.isArray(j.alerts)) AL.list = j.alerts.filter(a => a && typeof a.s === 'string' && ALT[a.t] && isFinite(a.v));
     pfSave(); alSave(); renderPF(); renderAlerts(); pfLoadMeta(); $('#pfJmsg').textContent = `Đã nhập ${PF.list.length} mã`;
   } catch { $('#pfJmsg').textContent = 'Đoạn mã không hợp lệ'; }
@@ -1411,6 +1476,7 @@ function setView(v) {
   if (v === 'market') renderMarket();
   if (v === 'scan') renderScan();
   if (v === 'trend') loadTrend();
+  renderWlBar();
   if (v === 'sector') { loadSectors(); loadPicks(); }
   if (v === 'port') { renderPF(); pfLoadMeta(); renderAlerts(); }
   if (v === 'pick') loadCls();
@@ -1420,11 +1486,12 @@ function setView(v) {
 function setEx(ex) {
   S.ex = ex; store.set('ex', ex);
   $$('#exSeg button').forEach(b => b.classList.toggle('on', b.dataset.ex === ex));
-  renderBoard(); renderBreadth(); renderMarket();
+  renderBoard(); renderBreadth(); renderMarket(); if (typeof renderWlBar === 'function') renderWlBar();
 }
-function toggleWatch(sym) {
-  S.watch.has(sym) ? S.watch.delete(sym) : S.watch.add(sym);
-  store.set('watch', [...S.watch]);
+function toggleWatch(sym, list) {
+  const a = S.wls[list || S.wl] || (S.wls[list || S.wl] = []);
+  const i = a.indexOf(sym); i >= 0 ? a.splice(i, 1) : a.push(sym);
+  wlSave();
 }
 $('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setView(b.dataset.v); });
 $('#exSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setEx(b.dataset.ex); });
@@ -1444,7 +1511,7 @@ $('#tb thead').addEventListener('click', e => {
 $('#tb tbody').addEventListener('click', e => {
   const tr = e.target.closest('tr'); if (!tr) return;
   const td = e.target.closest('td');
-  if (td && td.cellIndex === 0) { toggleWatch(tr.dataset.s); if (S.ex === 'WATCH') renderBoard(); else { const s = S.map.get(tr.dataset.s); td.textContent = COLS[0].v(s); td.className = COLS[0].c(s); } return; }
+  if (td && td.cellIndex === 0) { wlPop(tr.dataset.s, td); return; }
   openDetail(tr.dataset.s);
 });
 $('#idx').addEventListener('click', e => { const b = e.target.closest('.ic'); if (b) openDetail(b.dataset.sym); });
@@ -1465,7 +1532,7 @@ $('#resBar').addEventListener('click', e => {
 });
 $('#dwClose').addEventListener('click', closeDetail);
 $('#scrim').addEventListener('click', closeDetail);
-$('#dwStar').addEventListener('click', () => { toggleWatch(D.sym); liveDetail(); renderBoard(); });
+$('#dwStar').addEventListener('click', e => { e.stopPropagation(); wlPop(D.sym, $('#dwStar')); });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && D.sym) closeDetail();
   if (e.key === '/' && document.activeElement.tagName !== 'INPUT') { e.preventDefault(); setView('board'); $('#q').focus(); }
