@@ -1573,10 +1573,16 @@ function journalSnap(cls, m) {
   J.push(...pick); if (J.length > 6000) J.splice(0, J.length - 6000);
   accSave(); log(`Nhật ký: ghi ${pick.length} khuyến nghị ngày ${day}`);
 }
+// Bỏ 2 bản ghi sinh ra do lỗi lệch thang giá ngày 07/12/2026 (MSB, BID: DNSE điều chỉnh trước ngày GDKHQ)
+function journalClean() {
+  const J = ACC.data && ACC.data.journal; if (!J) return;
+  const n = J.length; ACC.data.journal = J.filter(x => !(x.d === '2026-12-07' && (x.s === 'MSB' || x.s === 'BID')));
+  if (ACC.data.journal.length !== n) { accSave(); log('Nhật ký: đã bỏ bản ghi lỗi dữ liệu 07/12'); }
+}
 async function journalReport() {
   // ghi bù khi phiên đã đóng mà nhật ký chưa có hôm nay (chỉ khi hôm nay thật sự có phiên giao dịch)
   try {
-    await accLoad(); const c = cache.get('classify'), ib = await indexBars();
+    await accLoad(); journalClean(); const c = cache.get('classify'), ib = await indexBars();
     if (c && ib.length && dayKey(ib[ib.length - 1].t) === vnDay(Date.now()) && vnMin() >= 900) journalSnap(c.v, vnMin());
   } catch {}
   return cached('journal', 30 * 60e3, async () => {
