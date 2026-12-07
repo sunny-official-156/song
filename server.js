@@ -1480,6 +1480,7 @@ function radarTick(b) {
   if (!c) return;
   const cls = c.v, rows = new Map();
   for (const g of cls.groups) for (const r of g.rows) rows.set(r.s, r);
+  journalSnap(cls, m);
   const weak = cls.marketIdx != null && cls.marketIdx <= 1 ? ' Thị trường đang yếu: chỉ mua thăm dò, tỷ trọng nhỏ, luôn đặt cắt lỗ.' : '';
   const f = x => (+x).toFixed(2);
   const bySym = new Map(b.stocks.map(x => [x.s, x]));
@@ -1520,6 +1521,43 @@ function radarTick(b) {
         radarAdd({ s: s.s, k: 'run', tone: 'up', px: s.last, title: `${r && r.cat === 'buy' ? '🟢 KHUYẾN NGHỊ MUA' : r && !r.small && r.cat !== 'avoid' ? '🟣 CÂN NHẮC MUA' : '⚡ THEO DÕI'} · ${s.s}: đang chạy +${c15.toFixed(1)}% trong 15 phút`, body: `Giá ${f(s.last)} (+${s.pct.toFixed(1)}% hôm nay), khối lượng gấp ${pace.toFixed(1)} lần bình thường. ${r ? (r.cat === 'buy' ? 'Mã đủ điều kiện mua.' : `Đạt ${r.ok}/${r.total} điều kiện mua${r.why ? ': ' + r.why : ''}.`) : 'Mã chưa qua bộ lọc của Sóng: xem kỹ trước khi mua, tránh mua đuổi giá quá cao.'}${r ? stTxt(r) || chase(s, r) : ''}${r && r.spk ? r.spk : ''}${weak}` });
     }
   }
+}
+
+/* --- Nhật ký khuyến nghị: tự ghi lúc 14:40 mỗi ngày, tự chấm kết quả sau 1 tuần / 2 tuần / 1, 3, 6 tháng --- */
+function journalSnap(cls, m) {
+  if (m < 880 || !ACC.data) return;                     // 14:40 trở đi
+  const day = vnDay(Date.now()), J = ACC.data.journal = ACC.data.journal || [];
+  if (J.length && J[J.length - 1].d === day) return;
+  const pick = [];
+  for (const g of cls.groups) if (g.k === 'buy' || g.k === 'dip') for (const r of g.rows.slice(0, 15)) pick.push({ d: day, s: r.s, k: g.k, m: r.stages ? r.stages.mode : '', p: r.last, sc: r.sscore });
+  if (!pick.length) pick.push({ d: day, s: '-', k: 'none', p: 0 });    // đánh dấu ngày đã ghi
+  J.push(...pick); if (J.length > 6000) J.splice(0, J.length - 6000);
+  accSave(); log(`Nhật ký: ghi ${pick.length} khuyến nghị ngày ${day}`);
+}
+async function journalReport() {
+  // ghi bù khi phiên đã đóng mà nhật ký chưa có hôm nay (chỉ khi hôm nay thật sự có phiên giao dịch)
+  try {
+    await accLoad(); const c = cache.get('classify'), ib = await indexBars();
+    if (c && ib.length && dayKey(ib[ib.length - 1].t) === vnDay(Date.now()) && vnMin() >= 900) journalSnap(c.v, vnMin());
+  } catch {}
+  return cached('journal', 30 * 60e3, async () => {
+    await accLoad(); const J = (ACC.data.journal || []).filter(x => x.s !== '-' && x.p > 0);
+    const H = { w1: 5, w2: 10, m1: 21, m3: 63, m6: 126 }, bySym = new Map();
+    for (const x of J) if (!bySym.has(x.s)) bySym.set(x.s, null);
+    await pool([...bySym.keys()], 6, async sym => { try { bySym.set(sym, (await history(sym, '1D', 400)).bars); } catch {} });
+    const G = {}, recent = [];
+    for (const x of J) {
+      const bars = bySym.get(x.s); if (!bars) continue;
+      const i = bars.findIndex(b => dayKey(b.t) === x.d); if (i < 0) continue;
+      const key = x.k + (x.m === 'hot' ? '_hot' : ''), g = G[key] = G[key] || Object.fromEntries(Object.keys(H).map(h => [h, []]));
+      const res = {};
+      for (const [h, n] of Object.entries(H)) if (i + n < bars.length) { const r = (bars[i + n].c / x.p - 1) * 100; g[h].push(r); res[h] = +r.toFixed(1); }
+      recent.push({ ...x, now: +((bars[bars.length - 1].c / x.p - 1) * 100).toFixed(1), ...res });
+    }
+    const sum = L => L.length ? { n: L.length, avg: +(L.reduce((a, z) => a + z, 0) / L.length).toFixed(2), win: Math.round(L.filter(z => z > 0).length / L.length * 100) } : null;
+    const groups = Object.fromEntries(Object.entries(G).map(([k, g]) => [k, Object.fromEntries(Object.entries(g).map(([h, L]) => [h, sum(L)]))]));
+    return { t: Date.now(), since: J.length ? J[0].d : null, entries: J.length, groups, recent: recent.slice(-40).reverse() };
+  });
 }
 
 /* --- Web Push (chuẩn VAPID + mã hoá aes128gcm, không cần thư viện) --- */
@@ -1725,6 +1763,7 @@ async function handle(req, res) {
     }
     if (p.startsWith('/api/auth/') || p === '/api/sync') return await handleAccount(req, res, p);
     if (p.startsWith('/api/push/')) return await handlePush(req, res, p);
+    if (p === '/api/journal') return json(res, await journalReport());
     if (p === '/api/research/diplong') return json(res, await dipLongStudy(Math.max(20, Math.min(400, +u.searchParams.get('top') || 150))));
     if (p === '/api/research/dip') return json(res, await dipStudy(Math.max(20, Math.min(400, +u.searchParams.get('top') || 150))));
     if (p === '/api/research/ratios') return json(res, await ratiosRaw(cleanSym(u.searchParams.get('symbol') || 'FPT')));

@@ -257,6 +257,7 @@ textarea{width:100%;min-height:90px;background:var(--bg);border:1px solid var(--
       <select id="clsSec" aria-label="Lọc theo ngành"><option value="">Mọi ngành</option></select>
     </div>
     <div class="card" id="radarBox" style="margin-bottom:12px"><h3>⚡ Radar hôm nay: mã đang chạy <span class="mut" style="font-weight:400" id="radarMsg"></span></h3><ul class="nl" id="radarList"><li class="mut">Đang tải…</li></ul></div>
+    <div class="card" id="jnBox" style="margin-bottom:12px"><h3>📒 Nhật ký khuyến nghị: kết quả thực tế <span class="mut" style="font-weight:400" id="jnMsg"></span></h3><div id="jnBody" class="mut" style="font-size:13px">Đang tải…</div></div>
     <div class="ctx" id="clsCtx">Đang phân loại khoảng 250 mã thanh khoản cao (lần đầu mất khoảng 30–60 giây)…</div>
     <div class="cls" id="clsCols"></div>
     <div class="card" style="margin-top:12px" id="clsAvoid"></div>
@@ -1783,6 +1784,21 @@ function onRadar(e) {
 }
 function loadRadar() { fetch('/api/radar').then(r => r.json()).then(j => { RAD.list = j.list || []; renderRadar(); }).catch(() => renderRadar()); }
 loadRadar();
+// Nhật ký khuyến nghị: web tự ghi các mã được khuyến nghị lúc 14:40 mỗi ngày và chấm kết quả về sau
+const JN_LABEL = { buy: 'Đủ điều kiện mua', buy_hot: 'Mua phiên bứt phá (mã lớn)', dip: 'Bắt đáy có kỷ luật' }, JN_H = [['w1', '1 tuần'], ['w2', '2 tuần'], ['m1', '1 tháng'], ['m3', '3 tháng'], ['m6', '6 tháng']];
+function loadJournal() {
+  fetch('/api/journal').then(r => r.json()).then(j => {
+    $('#jnMsg').textContent = j.since ? `· ghi từ ${j.since.split('-').reverse().join('/')} · ${j.entries} lượt` : '';
+    const ks = Object.keys(j.groups || {});
+    if (!ks.length) { $('#jnBody').innerHTML = 'Sóng bắt đầu tự ghi các mã được khuyến nghị lúc 14:40 mỗi phiên. Sau khoảng 1 tuần sẽ có kết quả thực tế đầu tiên (lãi/lỗ trung bình, tỷ lệ đúng) để chị đánh giá độ tin cậy của web.'; return; }
+    const cell = x => x ? `<b class="${sg(x.avg)}" style="font-size:13px">${x.avg > 0 ? '+' : ''}${x.avg.toFixed(1)}%</b><br><span class="mut" style="font-size:11.5px">đúng ${x.win}% · ${x.n} lượt</span>` : '<span class="mut">chưa đủ ngày</span>';
+    $('#jnBody').innerHTML = `<div class="scroll"><table class="plan" style="min-width:520px"><tr><td></td>${JN_H.map(h => `<td class="mut" style="font-size:12px">Sau ${h[1]}</td>`).join('')}</tr>${ks.map(k => `<tr><td>${esc(JN_LABEL[k] || k)}</td>${JN_H.map(h => `<td>${cell(j.groups[k][h[0]])}</td>`).join('')}</tr>`).join('')}</table></div>
+      ${j.recent && j.recent.length ? `<div style="margin-top:8px;font-size:12.5px">Gần đây: ${j.recent.slice(0, 12).map(x => `<span class="lvl" data-s="${esc(x.s)}" style="cursor:pointer">${esc(x.s)} ${x.d.slice(8, 10)}/${x.d.slice(5, 7)} <b class="${sg(x.now)}" style="font-size:12px">${x.now > 0 ? '+' : ''}${x.now}%</b></span>`).join(' ')}</div>` : ''}
+      <div class="note">Giá ghi nhận là giá lúc 14:40 ngày khuyến nghị, chưa trừ phí. "Đúng" là có lãi sau khoảng thời gian đó. Đây là kết quả thật của chính web, dùng để biết nên tin khuyến nghị đến đâu.</div>`;
+  }).catch(() => { $('#jnBody').textContent = 'Chưa tải được nhật ký.'; });
+}
+loadJournal();
+$('#jnBody').addEventListener('click', e => { const sy = e.target.closest('[data-s]'); if (sy) openDetail(sy.dataset.s); });
 $('#radarList').addEventListener('click', e => { const sy = e.target.closest('[data-s]'); if (sy) openDetail(sy.dataset.s); });
 
 // Thông báo đẩy (Web Push): máy chủ theo dõi và gửi về máy kể cả khi đã đóng web
