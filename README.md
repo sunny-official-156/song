@@ -1,4 +1,4 @@
-# Sóng Stock – Web phân tích chứng khoán Việt Nam thời gian thực
+# Sóng – Web phân tích chứng khoán Việt Nam thời gian thực
 
 ## Cách chạy (khoảng 2 phút)
 
@@ -57,3 +57,18 @@ Các tín hiệu và đánh giá được tính tự động bằng công thức
 5. Bấm **Deploy**. Khoảng 2–3 phút sau, chị sẽ có link dạng `https://song-stock.onrender.com`, mở được trên cả máy tính lẫn điện thoại.
 
 Lưu ý về gói miễn phí: web tự "ngủ" sau 15 phút không có ai mở, lần mở tiếp theo phải chờ khoảng 30–60 giây. Ngoài ra, ai có link đều xem được trang.
+
+## Đăng nhập & đồng bộ giữa máy tính và điện thoại
+
+Bấm nút hình người ở góc trên → **Tạo tài khoản** → đăng nhập cùng tài khoản trên máy kia. Danh mục, sổ giao dịch, cảnh báo và danh sách theo dõi sẽ tự đồng bộ.
+
+Để dữ liệu tài khoản **không bị mất** khi Render khởi động lại, cần cho web một nơi lưu bền vững (miễn phí, dùng GitHub Gist bí mật):
+1. Vào https://github.com/settings/tokens → **Generate new token (classic)** → đặt tên `song` → tích ô **gist** → Expiration chọn **No expiration** → **Generate token** → sao chép mã (bắt đầu bằng `ghp_`).
+2. Vào Render → web của chị → **Environment** → **Add Environment Variable**: KEY `GITHUB_TOKEN`, VALUE là mã vừa sao chép → **Save**.
+Web sẽ tự tạo một gist bí mật tên "song-data" để lưu dữ liệu. Đừng xoá gist này.
+
+Muốn chặn người lạ tạo tài khoản: thêm biến `ALLOW_SIGNUP` = `off` (sau khi chị đã tạo tài khoản của mình).
+
+## Cài lên điện thoại như ứng dụng
+- Android (Chrome): mở web → menu ⋮ → **Cài đặt ứng dụng** / **Thêm vào màn hình chính** (hoặc nút "Cài Sóng lên màn hình chính" trong mục Thêm).
+- iPhone (Safari): nút Chia sẻ → **Thêm vào MH chính**.

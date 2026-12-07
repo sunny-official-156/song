@@ -279,7 +279,10 @@
       fu = a + b;
     }
     parts.push({ k: 'Định giá cơ bản (P/E, P/B)', v: fu, max: 10 });
-    const total = Math.round(parts.reduce((s, x) => s + x.v, 0));
+    // 7. Tin tức: cộng/trừ tối đa 8 điểm; tin rất xấu (khởi tố, huỷ niêm yết…) giới hạn tổng điểm ở mức "Tránh"
+    if (o.news && o.news.n) parts.push({ k: 'Tin tức gần đây (±8)', v: Math.max(-8, Math.min(8, o.news.score * 8)), max: 8, signed: true });
+    let total = Math.round(Math.max(0, Math.min(100, parts.reduce((s, x) => s + x.v, 0))));
+    if (o.news && o.news.severe) total = Math.min(total, 30);
     const t = TIERS.find(x => total >= x[0]);
     return { total, tier: t[1], tone: t[2], parts: parts.map(x => ({ ...x, v: Math.round(x.v * 10) / 10 })) };
   }

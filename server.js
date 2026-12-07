@@ -22,7 +22,7 @@ const PORT = +process.env.PORT || 3000;
 // VPS trả khối lượng theo lô 10 cổ phiếu, giá trị theo nghìn đồng. Đổi nếu VPS đổi đơn vị.
 const VOL_UNIT = +process.env.VPS_VOL_UNIT || 10;
 const PUB = HAS_PUB ? path.join(__dirname, 'public') : __dirname;
-const ROOT_FILES = new Set(['index.html', 'indicators.js']);   // chỉ phục vụ các file này khi không có thư mục public
+const ROOT_FILES = new Set(['index.html', 'indicators.js', 'manifest.json', 'sw.js', 'icon-192.png', 'icon-512.png', 'icon-maskable.png', 'apple-touch-icon.png']);   // chỉ phục vụ các file này khi không có thư mục public
 const VPS = 'https://bgapidatafeed.vps.com.vn';
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
 const log = (...a) => console.log(new Date().toLocaleTimeString('vi-VN'), ...a);
@@ -548,11 +548,12 @@ function parseRSS(xml, src) {
   const tag = (x, k) => { const m = x.match(new RegExp(`<${k}[^>]*>([\\s\\S]*?)</${k}>`, 'i')); return m ? m[1] : ''; };
   return (xml.match(/<item\b[\s\S]*?<\/item>/gi) || []).map(it => {
     const title = decode(tag(it, 'title')), desc = decode(tag(it, 'description')).slice(0, 400);
-    return { title, desc, url: decode(tag(it, 'link')) || decode(tag(it, 'guid')), t: parseDate(decode(tag(it, 'pubDate'))), src, syms: tagSyms(title + ' ' + desc) };
+    return { title, desc, url: decode(tag(it, 'link')) || decode(tag(it, 'guid')), t: parseDate(decode(tag(it, 'pubDate'))), src, syms: tagSyms(title + ' ' + desc), sent: sentOf(title + ' ' + desc).s };
   }).filter(x => x.title && /^https?:\/\//.test(x.url));
 }
 async function news() {
   return cached('news', 5 * 60e3, async () => {
+    await getBoard().catch(() => {});                       // cần danh sách mã để gắn mã vào tin
     const res = await Promise.all(FEEDS.map(([src, u]) => getText(u).then(x => parseRSS(x, src)).catch(e => { log('⚠ RSS', src, e.message); return []; })));
     const seen = new Set(), items = [];
     for (const it of res.flat().sort((a, b) => b.t - a.t)) { const k = it.title.toLowerCase(); if (seen.has(it.url) || seen.has(k)) continue; seen.add(it.url); seen.add(k); items.push(it); }
@@ -567,10 +568,11 @@ async function stockNews(sym) {
       const j = await getJSON(`https://api-finfo.vndirect.com.vn/v4/news?q=tagCodes:${sym}&sort=newsDate:desc&size=15&page=1`);
       for (const d of (j.data || [])) {
         const url = /^https?:\/\//.test(d.newsUrl || '') ? d.newsUrl : /^https?:\/\//.test(d.dstockUrl || '') ? d.dstockUrl : `https://dstock.vndirect.com.vn/tong-quan/${sym}`;
-        out.push({ title: decode(d.newsTitle), desc: decode(d.newsAbstract).slice(0, 300), url, t: Date.parse(`${d.newsDate}T${d.newsTime || '00:00:00'}+07:00`) || 0, src: d.newsSource || 'VNDirect', syms: [sym] });
+        const title = decode(d.newsTitle), desc = decode(d.newsAbstract).slice(0, 300);
+        out.push({ title, desc, url, t: Date.parse(`${d.newsDate}T${d.newsTime || '00:00:00'}+07:00`) || 0, src: d.newsSource || 'VNDirect', syms: [sym], sent: sentOf(title + ' ' + desc).s });
       }
     } catch (e) { log('⚠ Tin VNDirect', sym, e.message); }
-    try { const nw = await news(); out.push(...nw.items.filter(x => x.syms.includes(sym))); } catch {}
+    try { const nw = await news(); out.push(...nw.items.filter(x => inTitle(x, sym))); } catch {}
     const seen = new Set();
     return out.filter(x => x.title && !seen.has(x.title) && seen.add(x.title)).sort((a, b) => b.t - a.t).slice(0, 15);
   });
@@ -584,14 +586,63 @@ function quadOf(sym) {
   const x = sc && sc.v.sectors.find(z => z.name === nm);
   return { name: nm, quad: x ? x.quad : null, label: x ? x.quadLabel : '' };
 }
-function scoreFor(sym, bars, pl, a, ctx, quad) {
+function scoreFor(sym, bars, pl, a, ctx, quad, nsc) {
   const wk = TA.weekly(bars), cm = TA.cmf(bars), ob = TA.obvTrend(bars);
   let sim = null;
   if (pl && pl.pull) { const e = (pl.pull.lo + pl.pull.hi) / 2; if (pl.pull.t1 > e && e > pl.pull.stop) sim = TA.simPlan(bars, (pl.pull.t1 - e) / e, (e - pl.pull.stop) / e, 20, pl.trend); }
   const r = cache.get('r:' + sym), ra = r ? r.v : {};
   const rs20 = a && a.chg20 != null && ctx.idx20 != null ? a.chg20 - ctx.idx20 : null;
-  const sc = TA.songScore({ plan: pl, wk, rs20, macdHist: a ? a.macdHist : null, cmf: cm, obv: ob, mreg: ctx.mreg, quad, sim, pe: ra.pe ?? null, pb: ra.pb ?? null });
-  return { ...sc, wk, cmf: cm, obv: ob, sim, rs20, hasFund: ra.pe != null || ra.pb != null };
+  const sc = TA.songScore({ plan: pl, wk, rs20, macdHist: a ? a.macdHist : null, cmf: cm, obv: ob, mreg: ctx.mreg, quad, sim, pe: ra.pe ?? null, pb: ra.pb ?? null, news: nsc });
+  return { ...sc, wk, cmf: cm, obv: ob, sim, rs20, hasFund: ra.pe != null || ra.pb != null, news: nsc };
+}
+
+/* ---------- chấm điểm tin tức (theo từ khoá, có trọng số độ mới) ---------- */
+const NEWS_POS = ['lai ky luc', 'loi nhuan ky luc', 'loi nhuan tang', 'lai tang', 'lai rong tang', 'doanh thu tang', 'tang truong', 'vuot ke hoach', 'hoan thanh ke hoach', 'vuot chi tieu',
+  'chia co tuc', 'tra co tuc', 'co tuc tien mat', 'co tuc bang tien', 'thuong co phieu', 'trung thau', 'ky hop dong', 'hop dong lon', 'don hang moi', 'mua rong', 'khoi ngoai mua',
+  'nang hang', 'nang muc tin nhiem', 'duoc chap thuan', 'phe duyet', 'mo rong', 'hop tac chien luoc', 'but pha', 'lap dinh', 'tang tran', 'kich cau', 'ha lai suat', 'giam lai suat',
+  'mua lai co phieu quy', 'mua co phieu quy', 'dang ky mua', 'lanh dao mua', 'phuc hoi', 'tich cuc', 'khoi sac', 'hut dong tien', 'dong tien vao'];
+const NEWS_NEG = ['lo rong', 'bao lo', 'lo luy ke', 'thua lo', 'lo nang', 'loi nhuan giam', 'lai giam', 'lai rong giam', 'doanh thu giam', 'sut giam', 'giam manh', 'lao doc',
+  'dieu tra', 'sai pham', 'vi pham', 'xu phat', 'bi phat', 'canh bao', 'kiem soat', 'han che giao dich', 'no xau', 'cham tra', 'cham thanh toan', 'ban thao', 'giam san', 'nam san',
+  'thoai von', 'ban rong', 'khoi ngoai ban', 'dang ky ban', 'lanh dao ban', 'tam ngung', 'ha bac', 'ha muc tin nhiem', 'cat giam', 'tieu cuc', 'rui ro', 'ap luc ban', 'call margin', 'giai chap', 'tang lai suat'];
+const NEWS_SEVERE = ['khoi to', 'bi bat', 'bat tam giam', 'tam giam', 'huy niem yet', 'dinh chi giao dich', 'pha san', 'vo no', 'cuong che', 'truy na', 'lua dao', 'thao tung'];
+const foldL = t => fold(t).toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ');
+function sentOf(text) {
+  const f = ' ' + foldL(text) + ' ';
+  const hit = list => list.filter(k => f.includes(' ' + k + ' '));
+  const pos = hit(NEWS_POS), neg = hit(NEWS_NEG), sev = hit(NEWS_SEVERE);
+  return { s: Math.max(-1, Math.min(1, (pos.length - neg.length - 3 * sev.length) / 2)), pos, neg, sev };
+}
+function newsScore(items, days = 14) {
+  const now = Date.now(); let ws = 0, w = 0, severe = null; const flags = [], good = [];
+  for (const it of items || []) {
+    const age = (now - (it.t || now)) / 864e5; if (age > days) continue;
+    const r = sentOf(it.title + ' ' + (it.desc || '')), wt = Math.exp(-Math.max(0, age) / 5);
+    if (!r.pos.length && !r.neg.length && !r.sev.length) continue;
+    ws += r.s * wt; w += wt;
+    if (r.sev.length && age <= 30 && !severe) severe = { title: it.title, url: it.url, kw: r.sev[0] };
+    if (r.s < 0) flags.push({ title: it.title, url: it.url, src: it.src, t: it.t, kw: [...r.sev, ...r.neg].slice(0, 2) });
+    else if (r.s > 0) good.push({ title: it.title, url: it.url, src: it.src, t: it.t, kw: r.pos.slice(0, 2) });
+  }
+  const score = w ? Math.max(-1, Math.min(1, ws / Math.max(w, 1))) : 0;
+  return { n: flags.length + good.length, score, label: !w ? 'Không có tin đáng chú ý' : score > 0.25 ? 'Tích cực' : score < -0.25 ? 'Tiêu cực' : 'Trung tính', severe, flags: flags.slice(0, 4), good: good.slice(0, 4) };
+}
+async function newsMood() {
+  return cached('mood', 10 * 60e3, async () => {
+    const nw = await news(); const recent = nw.items.filter(x => Date.now() - x.t < 2 * 864e5);
+    let pos = 0, neg = 0; const top = [];
+    for (const it of recent) { const r = sentOf(it.title + ' ' + it.desc); if (r.s > 0) pos++; else if (r.s < 0) neg++; if (r.s) top.push({ title: it.title, url: it.url, src: it.src, t: it.t, s: r.s }); }
+    const tot = pos + neg, idx = tot ? (pos - neg) / tot : 0;
+    return { t: Date.now(), n: recent.length, pos, neg, idx, label: tot < 3 ? 'Ít tin' : idx > 0.2 ? 'Lạc quan' : idx < -0.2 ? 'Bi quan' : 'Trung tính',
+      topPos: top.filter(x => x.s > 0).slice(0, 4), topNeg: top.filter(x => x.s < 0).slice(0, 4) };
+  });
+}
+// tin RSS chỉ được gán cho mã khi mã xuất hiện ngay trong tiêu đề (tránh gán nhầm tin nhắc nhiều mã)
+const inTitle = (x, sym) => x.syms.includes(sym) && new RegExp('(^|[^A-Z0-9])' + sym + '([^A-Z0-9]|$)').test(x.title);
+// tin cho một mã: đầy đủ (VNDirect + RSS) hoặc nhanh (chỉ RSS đã tải)
+async function stockNewsScore(sym, full) {
+  if (full) return newsScore(await stockNews(sym).catch(() => []));
+  const c = cache.get('n:' + sym); if (c) return newsScore(c.v);
+  const nw = cache.get('news'); return newsScore(nw ? nw.v.items.filter(x => inTitle(x, sym)) : []);
 }
 
 /* ---------- đánh giá một mã (dùng cho bộ lọc & tra cứu) ---------- */
@@ -604,10 +655,10 @@ async function evalStock(s, ctx) {
   if (ctx.bt && ctx.mreg != null && sb != null) { const g = ctx.bt.grid[ctx.mreg][sb][1]; if (g.n >= 100) { exp5 = g.avg; win5 = g.up; } }
   const sm = cache.get('sectors');
   const sec = sm ? sm.v.bySym[s.s] : null;
-  const pl = TA.plan(bars, s.ex), q = quadOf(s.s), ss = scoreFor(s.s, bars, pl, a, ctx, q.quad);
+  const pl = TA.plan(bars, s.ex), q = quadOf(s.s), nsc = await stockNewsScore(s.s, false), ss = scoreFor(s.s, bars, pl, a, ctx, q.quad, nsc);
   return { s: s.s, ex: s.ex, n: s.n, last: s.last || s.ref, ref: s.ref, ceil: s.ceil, floor: s.floor, pct: s.pct, val: s.val, ...a,
     rs20: a.chg20 != null && ctx.idx20 != null ? a.chg20 - ctx.idx20 : null, sb, exp5, win5, sec: sec ? sm.v.names[sec] : '',
-    sscore: ss.total, stier: ss.tier, stone: ss.tone, cmf: ss.cmf, wk: ss.wk && ss.wk.label };
+    sscore: ss.total, stier: ss.tier, stone: ss.tone, cmf: ss.cmf, wk: ss.wk && ss.wk.label, news: nsc.n ? { label: nsc.label, severe: !!nsc.severe } : null };
 }
 async function evalCtx() {
   let idx20 = null, mreg = null;
@@ -635,7 +686,8 @@ async function tradePlan(sym, cost, date) {
   const mr = st ? st.marketRegime : null, sb = st ? st.stockBucket : null;
   await ratios(sym).catch(() => null);
   const ctx = await evalCtx(), a0 = TA.analyze(bars), q0 = quadOf(sym);
-  const sc = scoreFor(sym, bars, pl, a0, ctx, q0.quad);
+  const nsc = await stockNewsScore(sym, true);
+  const sc = scoreFor(sym, bars, pl, a0, ctx, q0.quad, nsc);
   let simBrk = null;
   if (pl.brk && pl.brk.t1 > pl.brk.entry) simBrk = TA.simPlan(bars, (pl.brk.t1 - pl.brk.entry) / pl.brk.entry, (pl.brk.entry - pl.brk.stop) / pl.brk.entry, 20, 'up');
   // Mức độ phù hợp để mua mới: theo Điểm Sóng (đã gồm xu hướng, dòng tiền, ngành, thị trường, xác suất, định giá)
@@ -647,7 +699,8 @@ async function tradePlan(sym, cost, date) {
   if (pl.rsi > 75 && buyTone > 0) { buyView = 'Đang quá mua: chờ điều chỉnh rồi mới mua'; buyTone = 0; }
   const out = { symbol: sym, name: s.n, sector: secName, sectorQuad: secQuad, marketLabel: st && st.marketLabel, stockLabel: st && st.stockLabel, rs20: st && st.rs20, plan: pl, buyView, buyTone,
     score: { total: sc.total, tier: sc.tier, tone: sc.tone, parts: sc.parts, hasFund: sc.hasFund }, weekly: sc.wk, cmf: sc.cmf, obv: sc.obv, simPull: sc.sim, simBrk,
-    beta: st && st.beta, corr: st && st.corr, rs60: st && st.rs60, quad: q0.quad };
+    beta: st && st.beta, corr: st && st.corr, rs60: st && st.rs60, quad: q0.quad, news: nsc };
+  if (nsc.severe) { out.buyView = `Tránh: có tin rất xấu (“${nsc.severe.kw}”)`; out.buyTone = -1; }
 
   if (cost > 0) {
     const p = pl.price, at = pl.atr, plp = (p / cost - 1) * 100, today = vnDay(Date.now());
@@ -661,6 +714,9 @@ async function tradePlan(sym, cost, date) {
     const why = [];
     let act, tone, stop, mode;
 
+    if (nsc.severe) why.push(`⚠ Tin rất xấu gần đây: “${nsc.severe.title}”. Rủi ro cao, nên cân nhắc giảm mạnh tỷ trọng.`);
+    else if (nsc.label === 'Tiêu cực' && nsc.flags[0]) why.push(`Tin gần đây nghiêng tiêu cực: “${nsc.flags[0].title}”.`);
+    else if (nsc.label === 'Tích cực' && nsc.good[0]) why.push(`Tin gần đây tích cực: “${nsc.good[0].title}”.`);
     if (age <= 3) {
       // Mới mua (≤ 3 phiên): giữ kỷ luật theo giá vốn — dừng lỗ = giá vốn − 2×ATR, tối đa −8%
       mode = 'new';
@@ -677,7 +733,9 @@ async function tradePlan(sym, cost, date) {
       mode = 'current';
       stop = structStop;
       if (pl.trend === 'up') stop = Math.max(structStop, rd(p - 2.5 * at));
-      if (has('breakdown') && a.volRatio >= 1.3) {
+      if (nsc.severe) {
+        act = 'Giảm mạnh tỷ trọng (tin rất xấu)'; tone = -2;
+      } else if (has('breakdown') && a.volRatio >= 1.3) {
         act = 'Hạ tỷ trọng'; tone = -1; why.push('Giá vừa thủng đáy 20 phiên kèm khối lượng lớn: áp lực bán mạnh.');
       } else if (pl.trend === 'down' && sb === 0) {
         if (mr != null && mr <= 1) { act = r1 ? `Hạ tỷ trọng khi giá hồi lên ${r1.p.toFixed(2)}` : 'Hạ tỷ trọng khi có nhịp hồi'; tone = -1; why.push('Mã đang giảm cùng thị trường. Sau các đợt giảm mạnh thị trường thường có nhịp hồi 1–2 tuần, nên tận dụng nhịp hồi để bán bớt thay vì bán dồn ở đáy.'); }
@@ -717,6 +775,7 @@ const CATS = [
 async function classify() {
   return cached('classify', inSession() ? 5 * 60e3 : 30 * 60e3, async () => {
     const b = await getBoard(), ctx = await evalCtx();
+    await news().catch(() => null);
     let secs = null; try { secs = await sectors(); } catch {}
     const sm = cache.get('sectors');
     const quadOf = sym => { if (!sm || !secs) return null; const nm = sm.v.names[sm.v.bySym[sym]]; const x = secs.sectors.find(z => z.name === nm); return x ? { name: nm, quad: x.quad, label: x.quadLabel } : { name: nm || '', quad: null, label: '' }; };
@@ -740,12 +799,16 @@ async function classify() {
         else if ((pl.brk && pl.brk.dist <= 3 && sb >= 1 && p > pl.ma20) || ((sig('macdUp') || sig('golden')) && rs20 > -5)) { cat = 'watch'; why = pl.brk && pl.brk.dist <= 3 ? `Cách điểm vượt ${pl.brk.entry.toFixed(2)} chỉ ${pl.brk.dist.toFixed(1)}%` : sig('golden') ? 'MA20 vừa cắt lên MA50' : 'MACD vừa cắt lên'; }
         else return { skip: 1 };
         if (cat !== 'avoid') await ratios(s.s).catch(() => null);
-        const ss = scoreFor(s.s, bars, pl, a, ctx, q.quad);
+        const nsc = await stockNewsScore(s.s, cat !== 'avoid');
+        const ss = scoreFor(s.s, bars, pl, a, ctx, q.quad, nsc);
+        if (nsc.severe && cat !== 'avoid') { cat = 'avoid'; why = `Tin rất xấu: “${nsc.severe.title.slice(0, 80)}”`; }
         if (cat === 'buy' && ss.total < 60) { cat = 'wait'; why += ` · Điểm Sóng ${ss.total} chưa đủ cao`; }
+        if (cat === 'buy' && nsc.label === 'Tiêu cực') { cat = 'wait'; why += ' · có tin tiêu cực gần đây'; }
         const pick = a.score + (rs20 != null ? Math.max(-3, Math.min(3, rs20 / 4)) : 0) + (exp5 != null ? exp5 * 2 : 0) + (q.quad === 'lead' ? 1 : q.quad === 'improve' ? 0.5 : q.quad === 'lag' ? -1 : 0);
         return { s: s.s, ex: s.ex, n: s.n, sec: q.name || '', quad: q.quad, quadLabel: q.label || '', last: p, ref: s.ref, ceil: s.ceil, floor: s.floor, pct: s.pct, val: s.val,
           chg20: a.chg20, rs20, rsi: pl.rsi, verdict: a.verdict, score: a.score, exp5, cat, why, pick, trend: pl.trendLabel,
           sscore: ss.total, stier: ss.tier, stone: ss.tone, cmf: ss.cmf, wk: ss.wk && ss.wk.label, win: ss.sim && ss.sim.win,
+          news: nsc.n ? { label: nsc.label, severe: !!nsc.severe, flag: nsc.flags[0] && nsc.flags[0].title } : null,
           pull: pl.pull && { lo: pl.pull.lo, hi: pl.pull.hi, stop: pl.pull.stop, t1: pl.pull.t1, rr: pl.pull.rr }, brk: pl.brk && { entry: pl.brk.entry, stop: pl.brk.stop, t1: pl.brk.t1 } };
       } catch { return null; }
     });
@@ -797,6 +860,9 @@ async function portfolioReport(raw) {
     const g5 = mk.byReg[mk.regime][2];
     add(mk.regime >= 3 ? 1 : mk.regime <= 1 ? -1 : 0, `Thị trường: VN-Index ${mk.label.toLowerCase()} (điểm ${mk.score > 0 ? '+' : ''}${mk.score}/${mk.max}).${g5.n ? ` Lịch sử từ ${mk.since}: sau trạng thái này VN-Index tăng sau 5 phiên ${g5.up.toFixed(0)}% số lần, trung bình ${sp(g5.avg)}.` : ''}`);
   }
+  const mood = await newsMood().catch(() => null);
+  if (mood && mood.n) add(mood.label === 'Lạc quan' ? 1 : mood.label === 'Bi quan' ? -1 : 0, `Tâm lý tin tức 2 ngày qua: ${mood.label.toLowerCase()} (${mood.pos} tin tích cực, ${mood.neg} tin tiêu cực / ${mood.n} tin).`);
+  for (const x of ok) { const nz = x.tp.news; if (nz && nz.severe) add(-1, `${x.h.s} có tin rất xấu: “${nz.severe.title}”.`); else if (nz && nz.label === 'Tiêu cực' && nz.flags[0]) add(-1, `${x.h.s} có tin tiêu cực: “${nz.flags[0].title}”.`); }
   if (br && br.n) add(br.above20 >= 55 ? 1 : br.above20 <= 35 ? -1 : 0, `Độ rộng: ${br.above20.toFixed(0)}% cổ phiếu lớn trên MA20, ${br.above50.toFixed(0)}% trên MA50${br.above20 <= 35 ? ': đa số cổ phiếu đang yếu' : br.above20 >= 55 ? ': xu hướng tăng lan toả' : ''}.`);
   if (trendMix.down > 0.5) add(-1, `${(trendMix.down * 100).toFixed(0)}% giá trị danh mục nằm ở các mã xu hướng giảm: danh mục đang ngược pha, cần hạ rủi ro.`);
   else if (trendMix.up > 0.5) add(1, `${(trendMix.up * 100).toFixed(0)}% giá trị danh mục nằm ở các mã xu hướng tăng.`);
@@ -828,7 +894,7 @@ async function portfolioReport(raw) {
   return {
     t: Date.now(), grade, gtone, summary,
     totals: { value, cost, pl: value - cost, plPct: cost ? (value / cost - 1) * 100 : 0, day, wScore, wBeta, risk, riskPct, topSym: top && top.h.s, topW: top && top.w, hhi, trendMix, n: ok.length },
-    market: mk && { label: mk.label, regime: mk.regime, score: mk.score, max: mk.max, comp: mk.comp, chg5: mk.chg5, chg20: mk.chg20, rsi: mk.rsi, streak: mk.streak, outlook: mk.regime != null ? mk.byReg[mk.regime] : null, H: mk.H },
+    mood, market: mk && { label: mk.label, regime: mk.regime, score: mk.score, max: mk.max, comp: mk.comp, chg5: mk.chg5, chg20: mk.chg20, rsi: mk.rsi, streak: mk.streak, outlook: mk.regime != null ? mk.byReg[mk.regime] : null, H: mk.H },
     breadth: br, sectors: secs, insights: ins, actions, alternatives: alts,
     items: items.map(x => x.tp ? { s: x.h.s, tp: x.tp, w: x.w, value: x.value, risk: x.risk } : { s: x.h.s, err: x.err }),
   };
@@ -899,6 +965,7 @@ function stockText({ s, st, ra, a }) {
     L.push(k.join('\n'));
   }
   if (x0.secInfo) L.push(`**Ngành ${x0.sec}:** ${x0.secInfo.quadLabel}${x0.secInfo.rs20 != null ? `, 20 phiên ${x0.secInfo.rs20 >= 0 ? 'mạnh hơn' : 'yếu hơn'} VN-Index ${Math.abs(x0.secInfo.rs20).toFixed(1)} điểm %` : ''}, hôm nay ${sp(x0.secInfo.pct)}${x0.secInfo.flow ? `, dòng tiền bằng ${x0.secInfo.flow.toFixed(1)} lần trung bình 20 phiên` : ''}.`);
+  if (x0.tp && x0.tp.news && x0.tp.news.n) L.push(`**Đánh giá tin tức 14 ngày:** ${x0.tp.news.label}${x0.tp.news.severe ? ` ⚠ có tin rất xấu (“${x0.tp.news.severe.kw}”)` : ''}.`);
   if (x0.nw && x0.nw.length) L.push('**Tin gần đây:**\n' + x0.nw.slice(0, 3).map(n => `• ${n.title} (${n.src}, ${new Date(n.t).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })})`).join('\n'));
   return L.join('\n');
 }
@@ -908,6 +975,7 @@ function marketText(mk, br) {
   L.push(mk.comp.map(([k, v]) => (v ? '✓ ' : '✗ ') + k).join(' · '));
   if (mk.regime != null) { const g = mk.byReg[mk.regime][2]; if (g.n) L.push(`Lịch sử từ ${mk.since}: sau những phiên ở trạng thái này, VN-Index tăng sau 5 phiên **${g.up.toFixed(0)}%** số lần, trung bình ${sp(g.avg)} (${g.n} lần).`); }
   if (mk.streak) { const ss = mk.streakStats; L.push(`VN-Index đã ${mk.streak > 0 ? 'tăng' : 'giảm'} ${Math.abs(mk.streak)} phiên liên tiếp${ss.next1.n ? `; trong quá khứ phiên kế tiếp tăng ${ss.next1.up.toFixed(0)}% số lần (${ss.next1.n} lần)` : ''}.`); }
+  const md = cache.get('mood'); if (md && md.v.n) L.push(`Tâm lý tin tức 2 ngày qua: **${md.v.label}** (${md.v.pos} tích cực / ${md.v.neg} tiêu cực).`);
   if (br && br.n) L.push(`Độ rộng (${br.n} mã HOSE thanh khoản cao): ${br.above20.toFixed(0)}% trên MA20, ${br.above50.toFixed(0)}% trên MA50.`);
   return L.join('\n');
 }
@@ -1035,8 +1103,125 @@ function startLoop() {
   loopTimer = setTimeout(tick, 0);
 }
 
+/* ---------- tài khoản & đồng bộ dữ liệu giữa các thiết bị ----------
+   Lưu trữ: GitHub Gist bí mật (đặt biến môi trường GITHUB_TOKEN có quyền "gist" trên Render) — bền vững, miễn phí.
+   Không có GITHUB_TOKEN: lưu vào tệp data/song-data.json (có thể mất khi Render khởi động lại). */
+const crypto2 = require('crypto');
+const ACC = { data: null, gistId: null, saving: null, dirty: false, mode: process.env.GITHUB_TOKEN ? 'gist' : 'file' };
+const GH = 'https://api.github.com', GIST_DESC = 'song-data (Sóng – dữ liệu tài khoản, đừng xoá)';
+const ghHeaders = () => ({ Authorization: 'Bearer ' + process.env.GITHUB_TOKEN, Accept: 'application/vnd.github+json', 'User-Agent': 'song-app', 'X-GitHub-Api-Version': '2022-11-28' });
+const DATA_FILE = path.join(__dirname, 'data', 'song-data.json');
+async function accLoad() {
+  if (ACC.data) return ACC.data;
+  let d = null;
+  try {
+    if (ACC.mode === 'gist') {
+      for (let page = 1; page <= 5 && !ACC.gistId; page++) {
+        const r = await fetch(`${GH}/gists?per_page=100&page=${page}`, { headers: ghHeaders() });
+        if (!r.ok) throw new Error('GitHub ' + r.status);
+        const list = await r.json(); if (!list.length) break;
+        const g = list.find(x => x.description === GIST_DESC); if (g) ACC.gistId = g.id;
+      }
+      if (ACC.gistId) {
+        const g = await (await fetch(`${GH}/gists/${ACC.gistId}`, { headers: ghHeaders() })).json();
+        const f = g.files && g.files['song-data.json'];
+        if (f) d = JSON.parse(f.truncated ? await (await fetch(f.raw_url, { headers: ghHeaders() })).text() : f.content);
+      }
+    } else if (fs.existsSync(DATA_FILE)) d = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
+  } catch (e) { log('⚠ Không đọc được dữ liệu tài khoản:', e.message); if (ACC.mode === 'gist') throw e; }
+  ACC.data = d && d.users ? d : { users: {}, data: {}, secret: crypto2.randomBytes(32).toString('hex') };
+  if (!ACC.data.secret) ACC.data.secret = crypto2.randomBytes(32).toString('hex');
+  return ACC.data;
+}
+function accSave() {
+  ACC.dirty = true;
+  if (ACC.saving) return ACC.saving;
+  ACC.saving = new Promise(r => setTimeout(r, 1500)).then(async () => {
+    while (ACC.dirty) {
+      ACC.dirty = false;
+      const body = JSON.stringify(ACC.data);
+      try {
+        if (ACC.mode === 'gist') {
+          const payload = { description: GIST_DESC, files: { 'song-data.json': { content: body } } };
+          const r = await fetch(ACC.gistId ? `${GH}/gists/${ACC.gistId}` : `${GH}/gists`, { method: ACC.gistId ? 'PATCH' : 'POST', headers: { ...ghHeaders(), 'Content-Type': 'application/json' }, body: JSON.stringify(ACC.gistId ? payload : { ...payload, public: false }) });
+          if (!r.ok) throw new Error('GitHub ' + r.status);
+          if (!ACC.gistId) ACC.gistId = (await r.json()).id;
+        } else { fs.mkdirSync(path.dirname(DATA_FILE), { recursive: true }); fs.writeFileSync(DATA_FILE, body); }
+      } catch (e) { log('⚠ Lưu dữ liệu tài khoản lỗi:', e.message); ACC.dirty = true; await new Promise(r => setTimeout(r, 10000)); }
+    }
+  }).finally(() => { ACC.saving = null; });
+  return ACC.saving;
+}
+const hashPw = (pw, salt) => crypto2.scryptSync(String(pw), salt, 32).toString('hex');
+const b64u = x => Buffer.from(x).toString('base64url');
+function makeToken(user) {
+  const body = b64u(JSON.stringify({ u: user, exp: Date.now() + 180 * 864e5 }));
+  return body + '.' + crypto2.createHmac('sha256', ACC.data.secret).update(body).digest('base64url');
+}
+function readToken(req) {
+  const h = req.headers['x-song-token'] || ''; const [body, sig] = String(h).split('.');
+  if (!body || !sig || !ACC.data) return null;
+  const good = crypto2.createHmac('sha256', ACC.data.secret).update(body).digest('base64url');
+  if (good.length !== sig.length || !crypto2.timingSafeEqual(Buffer.from(good), Buffer.from(sig))) return null;
+  try { const o = JSON.parse(Buffer.from(body, 'base64url').toString()); return o.exp > Date.now() && ACC.data.users[o.u] ? o.u : null; } catch { return null; }
+}
+const tries = new Map();
+function tooMany(ip) {
+  const now = Date.now(), a = (tries.get(ip) || []).filter(t => now - t < 10 * 60e3); a.push(now); tries.set(ip, a);
+  return a.length > 15;
+}
+async function readBody(req, max) {
+  let body = ''; for await (const ch of req) { body += ch; if (body.length > max) throw new Error('Dữ liệu quá lớn'); }
+  try { return JSON.parse(body || '{}'); } catch { return {}; }
+}
+async function handleAccount(req, res, p) {
+  await accLoad();
+  const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+  if (p === '/api/auth/register' || p === '/api/auth/login') {
+    if (req.method !== 'POST') return json(res, { error: 'POST' }, 405);
+    if (tooMany(ip)) return json(res, { error: 'Thử quá nhiều lần, vui lòng đợi 10 phút' }, 429);
+    const j = await readBody(req, 5000);
+    const user = String(j.user || '').trim().toLowerCase(), pw = String(j.pass || '');
+    if (!/^[a-z0-9_.-]{3,30}$/.test(user)) return json(res, { error: 'Tên đăng nhập 3–30 ký tự, chỉ gồm chữ không dấu, số, dấu . _ -' }, 400);
+    if (pw.length < 6) return json(res, { error: 'Mật khẩu tối thiểu 6 ký tự' }, 400);
+    if (p === '/api/auth/register') {
+      if (process.env.ALLOW_SIGNUP === 'off' && Object.keys(ACC.data.users).length) return json(res, { error: 'Web đã tắt đăng ký tài khoản mới' }, 403);
+      if (ACC.data.users[user]) return json(res, { error: 'Tên đăng nhập đã có người dùng' }, 409);
+      const salt = crypto2.randomBytes(16).toString('hex');
+      ACC.data.users[user] = { salt, hash: hashPw(pw, salt), created: Date.now() };
+      await accSave();
+      return json(res, { token: makeToken(user), user, mode: ACC.mode });
+    }
+    const u = ACC.data.users[user];
+    if (!u || !crypto2.timingSafeEqual(Buffer.from(u.hash, 'hex'), Buffer.from(hashPw(pw, u.salt), 'hex'))) return json(res, { error: 'Sai tên đăng nhập hoặc mật khẩu' }, 401);
+    return json(res, { token: makeToken(user), user, mode: ACC.mode });
+  }
+  const user = readToken(req);
+  if (!user) return json(res, { error: 'Phiên đăng nhập hết hạn, vui lòng đăng nhập lại' }, 401);
+  if (p === '/api/auth/me') return json(res, { user, mode: ACC.mode });
+  if (p === '/api/sync') {
+    if (req.method === 'GET') { const d = ACC.data.data[user] || null; return json(res, { data: d ? d.v : null, updatedAt: d ? d.t : 0, mode: ACC.mode }); }
+    if (req.method === 'PUT') {
+      const j = await readBody(req, 800000);
+      if (!j.data || typeof j.data !== 'object') return json(res, { error: 'Thiếu dữ liệu' }, 400);
+      const cur = ACC.data.data[user];
+      if (j.base != null && cur && cur.t > j.base && !j.force) return json(res, { conflict: true, data: cur.v, updatedAt: cur.t }, 409);
+      const t = Date.now(); ACC.data.data[user] = { v: j.data, t };
+      accSave(); return json(res, { ok: true, updatedAt: t, mode: ACC.mode });
+    }
+  }
+  if (p === '/api/auth/password' && req.method === 'POST') {
+    const j = await readBody(req, 5000), u = ACC.data.users[user];
+    if (!crypto2.timingSafeEqual(Buffer.from(u.hash, 'hex'), Buffer.from(hashPw(j.old || '', u.salt), 'hex'))) return json(res, { error: 'Mật khẩu cũ không đúng' }, 401);
+    if (String(j.pass || '').length < 6) return json(res, { error: 'Mật khẩu mới tối thiểu 6 ký tự' }, 400);
+    u.salt = crypto2.randomBytes(16).toString('hex'); u.hash = hashPw(j.pass, u.salt); await accSave();
+    return json(res, { ok: true });
+  }
+  return json(res, { error: 'Không có' }, 404);
+}
+
 /* ---------- HTTP ---------- */
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
+const MIME = { '.webmanifest': 'application/manifest+json', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
 const json = (res, obj, code = 200) => {
   let body = Buffer.from(JSON.stringify(obj));
   const h = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };
@@ -1090,7 +1275,7 @@ async function handle(req, res) {
       const top = Math.min(300, Math.max(10, parseInt(q.get('top')) || 100));
       return json(res, await scan(ex, top));
     }
-    if (p === '/api/market') return json(res, await market());
+    if (p === '/api/market') { const m = await market(); const mood = await newsMood().catch(() => null); return json(res, { ...m, mood }); }
     if (p === '/api/sectors') return json(res, await sectors());
     if (p === '/api/classify') return json(res, await classify());
     if (p === '/api/plan') return json(res, await tradePlan(cleanSym(q.get('symbol')), parseFloat(q.get('cost')) || 0, String(q.get('date') || '').slice(0, 10)));
@@ -1113,6 +1298,7 @@ async function handle(req, res) {
       const top = Math.min(300, Math.max(20, parseInt(q.get('top')) || 100));
       return json(res, await backtest(ex, top));
     }
+    if (p.startsWith('/api/auth/') || p === '/api/sync') return await handleAccount(req, res, p);
     if (p === '/api/portfolio' && req.method === 'POST') {
       let body = ''; for await (const ch of req) { body += ch; if (body.length > 50000) break; }
       let j = {}; try { j = JSON.parse(body); } catch {}
@@ -1123,7 +1309,7 @@ async function handle(req, res) {
       let j = {}; try { j = JSON.parse(body); } catch {}
       return json(res, await chat(j.q, j.history, j.portfolio));
     }
-    if (p === '/api/health') return json(res, { ok: true, session: inSession(), lastBoard: lastBoard && lastBoard.t, src: lastBoard && lastBoard.src, ai: !!process.env.ANTHROPIC_API_KEY });
+    if (p === '/api/health') return json(res, { ok: true, session: inSession(), lastBoard: lastBoard && lastBoard.t, src: lastBoard && lastBoard.src, ai: !!process.env.ANTHROPIC_API_KEY, accounts: ACC.mode });
 
     // tệp tĩnh
     const f = path.normalize(path.join(PUB, p === '/' ? 'index.html' : decodeURIComponent(p)));
@@ -1158,6 +1344,7 @@ if (require.main === module) {
         await sectorMap().catch(() => {});
         await backtest('HOSE', 100).then(r => log(`Kiểm định sẵn sàng: ${r.used} mã`)).catch(e => log('⚠ Kiểm định lỗi:', e.message));
         await Promise.allSettled([sectors(), scan('HOSE', 100), news(), market(), breadth()]);
+        await newsMood().catch(() => {});
         await sectorPicks(['lead', 'improve']).catch(() => {});
         await classify().catch(() => {});
         log('Đã chạy sẵn: ngành, bộ lọc, tin tức, xu hướng');
@@ -1165,4 +1352,4 @@ if (require.main === module) {
     }).catch(e => log('⚠ Chưa tải được bảng giá:', e.message));
   });
 }
-module.exports = { handle, normVPS, mergeLive, analyze: TA.analyze, _cache: cache };
+module.exports = { handle, normVPS, mergeLive, analyze: TA.analyze, _cache: cache, _acc: ACC };
