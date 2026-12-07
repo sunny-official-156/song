@@ -192,6 +192,17 @@ textarea{width:100%;min-height:90px;background:var(--bg);border:1px solid var(--
       </form>
       <div id="pfFormMsg" style="font-size:14px;margin-top:8px;font-weight:600"></div>
     </div>
+    <div class="card" style="margin-top:12px">
+      <h3>Tiền trong tài khoản</h3>
+      <form class="pfadd" id="cashF">
+        <input id="cashAmt" type="text" inputmode="numeric" placeholder="Số tiền (đồng)" style="width:180px" autocomplete="off">
+        <button class="btn" type="button" data-c="A">Đặt số dư bằng</button>
+        <button class="btn" type="button" data-c="D" style="background:var(--up)">Nạp tiền</button>
+        <button class="btn" type="button" data-c="W" style="background:var(--pn2);color:var(--ink);border:1px solid var(--ln)">Rút tiền</button>
+      </form>
+      <div id="cashMsg" style="font-size:14px;margin-top:8px;font-weight:600"></div>
+      <div class="note">Lần đầu: nhập số dư tiền mặt hiện có trong tài khoản chứng khoán rồi bấm “Đặt số dư bằng”. Sau đó mỗi lệnh mua/bán được ghi, web tự trừ/cộng tiền (đã gồm phí và thuế). Lệch với công ty chứng khoán thì đặt lại số dư bất cứ lúc nào.</div>
+    </div>
     <div class="card" id="pfAdv" hidden style="margin-top:12px"></div>
     <div class="card scroll" style="margin-top:12px"><table class="st-tbl" id="pfTbl"></table></div>
     <div class="card" style="margin-top:12px" id="pfLedger"></div>
@@ -1404,10 +1415,15 @@ const PF = { list: store.get('port', []), tx: store.get('tx', null), meta: {}, w
 // Sổ giao dịch: mọi vị thế được tính lại từ lịch sử mua/bán (giá vốn bình quân gia quyền, đã gồm phí mua)
 if (!Array.isArray(PF.tx)) { PF.tx = PF.list.map((h, i) => ({ id: Date.now() + i, s: h.s, side: 'B', q: h.q, p: h.p, d: h.d || '2000-01-01', fee: 0, tax: 0, init: 1 })); store.set('tx', PF.tx); }
 function replay() {
-  const pos = new Map(), real = []; let fees = 0;
+  const pos = new Map(), real = []; let fees = 0, cash = 0, cashSet = false, dep = 0, wd = 0;
   const txs = PF.tx.slice().sort((a, b) => a.d.localeCompare(b.d) || a.id - b.id);
   for (const t of txs) {
+    // tiền: nạp (D), rút (W), đặt số dư (A)
+    if (t.side === 'D') { cash += t.amt; dep += t.amt; cashSet = true; continue; }
+    if (t.side === 'W') { cash -= t.amt; wd += t.amt; cashSet = true; continue; }
+    if (t.side === 'A') { t._diff = t.amt - cash; cash = t.amt; cashSet = true; continue; }
     const v = t.q * t.p * 1000; fees += (t.fee || 0) + (t.tax || 0);
+    if (!t.init) cash += t.side === 'B' ? -(v + (t.fee || 0)) : v - (t.fee || 0) - (t.tax || 0);
     const h = pos.get(t.s) || { s: t.s, q: 0, cost: 0, d: t.d };
     t._pnl = t._avg = undefined; t._over = false;
     if (t.side === 'B') { h.cost += v + (t.fee || 0); h.q += t.q; h.d = t.d; }
@@ -1421,7 +1437,7 @@ function replay() {
     if (h.q > 0) pos.set(t.s, h); else pos.delete(t.s);
   }
   PF.list = [...pos.values()].map(h => ({ s: h.s, q: h.q, p: h.cost / h.q / 1000, d: h.d }));
-  PF.real = real; PF.fees = fees;
+  PF.real = real; PF.fees = fees; PF.cash = cash; PF.cashSet = cashSet; PF.dep = dep; PF.wd = wd;
   store.set('port', PF.list);
 }
 const pfSave = () => { store.set('tx', PF.tx); replay(); };
@@ -1442,11 +1458,23 @@ function pfAdd(sym, q, p, d, side = 'B') {
     PF.tx.push({ id: Date.now(), s: sym, side: 'S', q, p, d, fee, tax });
     pfSave(); pfLoadMeta(true); renderPF();
     const t = PF.tx[PF.tx.length - 1];
-    return `Đã ghi bán ${VN(q)} ${sym} giá ${p.toFixed(2)}: ${t._pnl >= 0 ? 'lãi' : 'lỗ'} ${VN(Math.abs(t._pnl))} đ (${pc(t._pct)}) sau phí & thuế`;
+    return `Đã ghi bán ${VN(q)} ${sym} giá ${p.toFixed(2)}: ${t._pnl >= 0 ? 'lãi' : 'lỗ'} ${VN(Math.abs(t._pnl))} đ (${pc(t._pct)}) sau phí & thuế${PF.cashSet ? ` · tiền mặt ${VN(PF.cash)} đ` : ''}`;
   }
   PF.tx.push({ id: Date.now(), s: sym, side: 'B', q, p, d, fee, tax: 0 });
-  pfSave(); pfLoadMeta(true); renderPF(); return `Đã ghi mua ${VN(q)} ${sym} giá ${p.toFixed(2)} (phí ${VN(fee)} đ)`;
+  pfSave(); pfLoadMeta(true); renderPF(); return `Đã ghi mua ${VN(q)} ${sym} giá ${p.toFixed(2)} (phí ${VN(fee)} đ)${PF.cashSet ? ` · tiền còn ${VN(PF.cash)} đ${PF.cash < 0 ? ' (âm, kiểm tra số dư)' : ''}` : ''}`;
 }
+
+/* ---- tiền trong tài khoản ---- */
+$('#cashAmt').addEventListener('input', e => { const v = e.target.value.replace(/\D/g, ''); e.target.value = v ? (+v).toLocaleString('vi-VN') : ''; });
+$('#cashF').addEventListener('click', e => {
+  const b = e.target.closest('[data-c]'); if (!b) return;
+  const raw = $('#cashAmt').value.replace(/\D/g, ''), amt = +raw, c = b.dataset.c, fm = $('#cashMsg');
+  if (raw === '' || !(amt >= 0) || (c !== 'A' && !(amt > 0))) { fm.className = 'dn'; fm.textContent = 'Nhập số tiền hợp lệ'; return; }
+  if (c === 'W' && amt > PF.cash + 1) { fm.className = 'dn'; fm.textContent = `Số dư hiện chỉ có ${VN(PF.cash)} đ`; return; }
+  PF.tx.push({ id: Date.now(), s: '', side: c, amt, d: today() });
+  pfSave(); renderPF(); $('#cashAmt').value = '';
+  fm.className = 'up'; fm.textContent = (c === 'A' ? `Đã đặt số dư tiền mặt: ${VN(amt)} đ` : c === 'D' ? `Đã ghi nạp ${VN(amt)} đ` : `Đã ghi rút ${VN(amt)} đ`) + ` · số dư hiện tại ${VN(PF.cash)} đ`;
+});
 /* ---- lãi/lỗ đã thực hiện ---- */
 function renderLedger() {
   const box = $('#pfLedger'), R = PF.real || [];
@@ -1469,7 +1497,7 @@ function renderLedger() {
     </div>` : '<p class="mut" style="font-size:13px">Chưa có lệnh bán nào. Khi bán, chị chọn “Bán” ở ô Ghi giao dịch phía trên. Web sẽ tự tính lãi/lỗ sau phí và thuế, rồi cộng dồn để biết đã bù được lỗ chưa.</p>'}
     <details${R.length ? ' open' : ''}><summary style="cursor:pointer;font-weight:600;font-size:13px;margin-bottom:6px">Sổ giao dịch (${PF.tx.length} lệnh)</summary>
     <div class="scroll"><table class="st-tbl"><thead><tr><th>Ngày</th><th>Mã</th><th>Lệnh</th><th>KL</th><th>Giá</th><th>Giá trị</th><th>Phí + thuế</th><th>Giá vốn BQ</th><th>Lãi/lỗ thực hiện</th><th></th></tr></thead><tbody>
-    ${sorted.map(t => `<tr><td>${t.init ? '<span class="mut">ban đầu</span>' : esc(t.d.split('-').reverse().join('/'))}</td><td><b class="sy" data-s="${esc(t.s)}" style="cursor:pointer">${esc(t.s)}</b></td>
+    ${sorted.map(t => ['D', 'W', 'A'].includes(t.side) ? `<tr><td>${esc(t.d.split('-').reverse().join('/'))}</td><td class="mut">Tiền</td><td class="${t.side === 'W' ? 'dn' : 'up'}">${t.side === 'D' ? 'Nạp tiền' : t.side === 'W' ? 'Rút tiền' : 'Đặt số dư'}</td><td></td><td></td><td>${VN(t.amt)}</td><td></td><td></td><td class="mut">${t.side === 'A' && t._diff ? `điều chỉnh ${t._diff > 0 ? '+' : ''}${VN(t._diff)}` : ''}</td><td><button class="del" data-tx="${t.id}" title="Xoá">✕</button></td></tr>` : `<tr><td>${t.init ? '<span class="mut">ban đầu</span>' : esc(t.d.split('-').reverse().join('/'))}</td><td><b class="sy" data-s="${esc(t.s)}" style="cursor:pointer">${esc(t.s)}</b></td>
       <td class="${t.side === 'B' ? 'up' : 'dn'}">${t.side === 'B' ? 'Mua' : 'Bán'}</td><td>${VN(t.q)}</td><td>${t.p.toFixed(2)}</td><td>${VN(t.q * t.p * 1000)}</td><td>${VN((t.fee || 0) + (t.tax || 0))}</td>
       <td>${t.side === 'S' && t._avg ? t._avg.toFixed(2) : '—'}</td><td class="${t.side === 'S' ? sg(t._pnl) : ''}">${t.side === 'S' ? `${t._pnl >= 0 ? '+' : ''}${VN(t._pnl)}<small>${pc(t._pct)}</small>${t._over ? ' <span class="warn">bán quá số đang có</span>' : ''}` : '—'}</td>
       <td><button class="del" data-tx="${t.id}" title="Xoá lệnh này">✕</button></td></tr>`).join('')}</tbody></table></div></details>
@@ -1528,7 +1556,10 @@ function renderPF() {
   const T = rows.reduce((a, r) => ({ cost: a.cost + r.cost, val: a.val + r.val, day: a.day + r.day }), { cost: 0, val: 0, day: 0 });
   const ix = S.indices.find(x => x.code === '10');
   const dayPct = T.val - T.day ? T.day / (T.val - T.day) * 100 : 0;
+  const nav = T.val + (PF.cashSet ? PF.cash : 0);
   $('#pfTiles').innerHTML = [
+    ...(PF.cashSet ? [['Tổng tài sản', VN(nav) + ' đ', '', `cổ phiếu ${nav ? (T.val / nav * 100).toFixed(0) : 0}% · tiền ${nav ? (PF.cash / nav * 100).toFixed(0) : 0}%`],
+      ['Tiền mặt (sức mua)', VN(PF.cash) + ' đ', PF.cash < 0 ? 'dn' : '', PF.cash < 0 ? 'đang âm: kiểm tra lại số dư' : '']] : []),
     ['Tổng vốn', VN(T.cost) + ' đ', ''],
     ['Giá trị hiện tại', VN(T.val) + ' đ', ''],
     ['Lãi / lỗ đang giữ', (T.val - T.cost >= 0 ? '+' : '') + VN(T.val - T.cost) + ' đ', sg(T.val - T.cost), T.cost ? pc((T.val - T.cost) / T.cost * 100) : ''],
@@ -1565,7 +1596,7 @@ function renderPF() {
   const ent = Object.entries(by).sort((a, b) => b[1] - a[1]);
   $('#pfSec').innerHTML = ent.length && T.val ? ent.map(([k, v]) => `<div class="wbar"><span>${esc(k)}</span><div><i style="width:${(v / T.val * 100).toFixed(1)}%;${v / T.val > 0.4 ? 'background:var(--rf)' : ''}"></i></div><b>${(v / T.val * 100).toFixed(0)}%</b></div>`).join('') +
     (ent[0][1] / T.val > 0.4 ? `<div class="note" style="color:var(--rf)">Hơn 40% vốn nằm trong ngành ${esc(ent[0][0])}: rủi ro tập trung cao.</div>` : '') : '<span class="mut">Chưa có mã nào.</span>';
-  $('#pfJson').value = JSON.stringify({ port: PF.list, tx: PF.tx.map(({ _pnl, _avg, _over, _pct, ...t }) => t), fee: PF.fee, alerts: AL.list, watchlists: S.wls });
+  $('#pfJson').value = JSON.stringify({ port: PF.list, tx: PF.tx.map(({ _pnl, _avg, _over, _pct, _cash, _diff, ...t }) => t), fee: PF.fee, alerts: AL.list, watchlists: S.wls });
 }
 function pfStopCheck() {
   for (const h of PF.list) {
@@ -1591,7 +1622,7 @@ function pfPreview() {
   const q = +$('#pfQ').value, p = +$('#pfP').value, sym = $('#pfS').value.trim().toUpperCase(), h = PF.list.find(x => x.s === sym);
   if (!(q > 0) || !(p > 0)) return;
   const v = q * p * 1000, fee = v * PF.fee / 100;
-  $('#pfHint').textContent = pfSide === 'B' ? `Giá trị ${VN(v)} đ + phí ${VN(fee)} đ → giá vốn ${((v + fee) / q / 1000).toFixed(2)}/CP${h ? ` (bình quân mới ${((h.q * h.p * 1000 + v + fee) / (h.q + q) / 1000).toFixed(2)})` : ''}`
+  $('#pfHint').textContent = pfSide === 'B' ? `Giá trị ${VN(v)} đ + phí ${VN(fee)} đ → giá vốn ${((v + fee) / q / 1000).toFixed(2)}/CP${h ? ` (bình quân mới ${((h.q * h.p * 1000 + v + fee) / (h.q + q) / 1000).toFixed(2)})` : ''}${PF.cashSet ? ` · tiền còn lại ${VN(PF.cash - v - fee)} đ${PF.cash - v - fee < 0 ? ' ⚠ không đủ tiền' : ''}` : ''}`
     : h ? `Nhận về ${VN(v - fee - v * 0.001)} đ, ${v - fee - v * 0.001 - h.p * q * 1000 >= 0 ? 'lãi' : 'lỗ'} ${VN(Math.abs(v - fee - v * 0.001 - h.p * q * 1000))} đ` : '';
 }
 $('#pfQ').addEventListener('input', pfPreview); $('#pfP').addEventListener('input', pfPreview);
@@ -1614,17 +1645,9 @@ $('#pfImport').addEventListener('click', () => {
   try {
     const j = JSON.parse($('#pfJson').value);
     if (!Array.isArray(j.port)) throw 0;
-    if (Array.isArray(j.tx)) PF.tx = j.tx.filter(t => t && typeof t.s === 'string' && (t.side === 'B' || t.side === 'S') && t.q > 0 && t.p > 0).map(t => ({ id: +t.id || Date.now() + Math.random(), s: t.s.toUpperCase().slice(0, 10), side: t.side, q: +t.q, p: +t.p, d: String(t.d || today()).slice(0, 10), fee: +t.fee || 0, tax: +t.tax || 0, init: t.init ? 1 : undefined }));
+    if (Array.isArray(j.tx)) PF.tx = j.tx.filter(t => t && ((['B', 'S'].includes(t.side) && typeof t.s === 'string' && t.q > 0 && t.p > 0) || (['D', 'W', 'A'].includes(t.side) && isFinite(+t.amt)))).map(t => ['D', 'W', 'A'].includes(t.side) ? { id: +t.id || Date.now() + Math.random(), s: '', side: t.side, amt: +t.amt, d: String(t.d || today()).slice(0, 10) } : ({ id: +t.id || Date.now() + Math.random(), s: t.s.toUpperCase().slice(0, 10), side: t.side, q: +t.q, p: +t.p, d: String(t.d || today()).slice(0, 10), fee: +t.fee || 0, tax: +t.tax || 0, init: t.init ? 1 : undefined }));
     else PF.tx = j.port.filter(x => x && typeof x.s === 'string' && x.q > 0 && x.p > 0).map((x, i) => ({ id: Date.now() + i, s: x.s.toUpperCase().slice(0, 10), side: 'B', q: +x.q, p: +x.p, d: String(x.d || today()).slice(0, 10), fee: 0, tax: 0, init: 1 }));
-    if (isFinite(+j.fee)) { PF.fee = +j.fee; store.set('fee', PF.fee); function pfPreview() {
-  const q = +$('#pfQ').value, p = +$('#pfP').value, sym = $('#pfS').value.trim().toUpperCase(), h = PF.list.find(x => x.s === sym);
-  if (!(q > 0) || !(p > 0)) return;
-  const v = q * p * 1000, fee = v * PF.fee / 100;
-  $('#pfHint').textContent = pfSide === 'B' ? `Giá trị ${VN(v)} đ + phí ${VN(fee)} đ → giá vốn ${((v + fee) / q / 1000).toFixed(2)}/CP${h ? ` (bình quân mới ${((h.q * h.p * 1000 + v + fee) / (h.q + q) / 1000).toFixed(2)})` : ''}`
-    : h ? `Nhận về ${VN(v - fee - v * 0.001)} đ, ${v - fee - v * 0.001 - h.p * q * 1000 >= 0 ? 'lãi' : 'lỗ'} ${VN(Math.abs(v - fee - v * 0.001 - h.p * q * 1000))} đ` : '';
-}
-$('#pfQ').addEventListener('input', pfPreview); $('#pfP').addEventListener('input', pfPreview);
-$('#feeRate').value = PF.fee; }
+    if (isFinite(+j.fee)) { PF.fee = +j.fee; store.set('fee', PF.fee); $('#feeRate').value = PF.fee; }
     if (j.watchlists && typeof j.watchlists === 'object') { for (const [n, a] of Object.entries(j.watchlists)) if (Array.isArray(a)) S.wls[String(n).slice(0, 40)] = a.filter(x => typeof x === 'string').map(x => x.toUpperCase().slice(0, 10)); wlSave(); }
     if (Array.isArray(j.alerts)) AL.list = j.alerts.filter(a => a && typeof a.s === 'string' && ALT[a.t] && isFinite(a.v));
     pfSave(); alSave(); renderPF(); renderAlerts(); pfLoadMeta(true); $('#pfJmsg').textContent = `Đã nhập ${PF.list.length} mã`;
@@ -1691,7 +1714,7 @@ const api = (url, opt = {}) => fetch(url, { ...opt, headers: { 'Content-Type': '
 function modal(html) { $('#modalBox').innerHTML = html; $('#modal').hidden = false; const f = $('#modalBox input'); if (f) setTimeout(() => f.focus(), 50); }
 const closeModal = () => { $('#modal').hidden = true; };
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
-function collect() { return { v: 1, tx: PF.tx.map(({ _pnl, _avg, _over, _pct, ...t }) => t), fee: PF.fee, alerts: AL.list, wls: S.wls, wl: S.wl }; }
+function collect() { return { v: 1, tx: PF.tx.map(({ _pnl, _avg, _over, _pct, _cash, _diff, ...t }) => t), fee: PF.fee, alerts: AL.list, wls: S.wls, wl: S.wl }; }
 const isEmptyLocal = () => !PF.tx.length && !AL.list.length && Object.values(S.wls).reduce((a, x) => a + x.length, 0) <= 5;
 function applyData(d) {
   if (!d) return;
