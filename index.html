@@ -34,7 +34,7 @@ button,input,select{font:inherit;color:inherit}
 
 <style>
 .top{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:16px;align-items:center;padding:10px max(2vw,12px);background:#05070a;border-bottom:1px solid var(--ln);position:sticky;top:0;z-index:20}
-.brand{display:flex;align-items:center;gap:10px}.brand .mark{width:46px;height:42px;flex:none;filter:drop-shadow(0 0 10px rgba(46,229,157,.35)) drop-shadow(0 0 18px rgba(164,124,255,.3))}.brand .tx{display:flex;flex-direction:column;align-items:flex-start}
+.brand{display:flex;align-items:center;gap:10px}.brand .mark{width:52px;height:45px;overflow:visible;flex:none;filter:drop-shadow(0 0 10px rgba(46,229,157,.35)) drop-shadow(0 0 18px rgba(164,124,255,.3))}.brand .tx{display:flex;flex-direction:column;align-items:flex-start}
 .brand b{display:inline-block;font-size:32px;line-height:1.05;font-weight:800;letter-spacing:-.03em;padding-bottom:2px;background:linear-gradient(100deg,#2ee59d 0%,#5fd6c4 38%,#a47cff 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
 .brand span{display:block;font-size:12px;color:var(--mut);letter-spacing:.01em}
 .idx{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none}
@@ -60,7 +60,7 @@ button,input,select{font:inherit;color:inherit}
 @media(max-width:820px){.top{grid-template-columns:1fr auto}.idx{grid-column:1/-1;order:3}.brand span{display:none}}
 </style>
 <header class="top">
-  <div class="brand"><svg class="mark" viewBox="0 0 60 54" aria-hidden="true"><defs><linearGradient id="brandG" x1="0" x2="1"><stop offset="0" stop-color="#2ee59d"/><stop offset="1" stop-color="#a47cff"/></linearGradient></defs><g fill="none" stroke="url(#brandG)" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20 Q14 10 24 20 T42 16 L54 4" stroke-width="6.5"/><path d="M44 3 L55 3 L55 14" stroke-width="6.5"/><path d="M4 34 Q14 24 24 34 T44 34" stroke-width="6" opacity=".7"/><path d="M4 48 Q14 38 24 48 T44 48" stroke-width="6" opacity=".4"/></g></svg><div class="tx"><b>Sóng</b><span>Nắm bắt nhịp điệu thị trường</span></div></div>
+  <div class="brand"><svg class="mark" viewBox="-6 -6 72 62" aria-hidden="true"><defs><linearGradient id="brandHu" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="64" y2="0"><stop offset="0" stop-color="#2ee59d"/><stop offset="1" stop-color="#a47cff"/></linearGradient><linearGradient id="brandHa" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a47cff" stop-opacity=".55"/><stop offset="1" stop-color="#2ee59d" stop-opacity="0"/></linearGradient></defs><g stroke="#1d2632" stroke-width="1"><line x1="2" y1="18" x2="62" y2="18"/><line x1="2" y1="32" x2="62" y2="32"/><line x1="2" y1="46" x2="62" y2="46"/></g><path d="M3 40 Q11 28 19 34 T35 26 L45 30 L60 8 L60 54 L3 54Z" fill="url(#brandHa)"/><path d="M3 40 Q11 28 19 34 T35 26 L45 30 L60 8" fill="none" stroke="url(#brandHu)" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="60" cy="8" r="4.5" fill="#fff"/><circle cx="60" cy="8" r="8" fill="none" stroke="#a47cff" stroke-width="2" opacity=".6"/></svg><div class="tx"><b>Sóng</b><span>Nắm bắt nhịp điệu thị trường</span></div></div>
   <div id="idx" class="idx"></div>
   <div class="status"><button id="regPill" class="pill" hidden title="Xu hướng VN-Index"></button><i id="dot"></i><span id="stxt">Đang kết nối…</span><button id="accBtn" class="acc" title="Tài khoản & đồng bộ"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span id="accName">Đăng nhập</span></button></div>
 </header>
@@ -246,7 +246,7 @@ textarea{width:100%;min-height:90px;background:var(--bg);border:1px solid var(--
 .sc:hover{border-color:var(--acc)}
 .sc .t{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.sc .t b{font-size:16px}
 .sc .w{font-size:13px;margin:3px 0}.sc .l{font-size:12px;color:var(--mut)}.sc .l b{color:var(--ink);font-weight:600}
-.col.buy{border-top:3px solid var(--up)}.col.wait{border-top:3px solid var(--rf)}.col.watch{border-top:3px solid var(--acc)}
+.col.buy{border-top:3px solid var(--up)}.col.dip{border-top:3px solid #c4adff}.col.wait{border-top:3px solid var(--rf)}.col.watch{border-top:3px solid var(--acc)}
 .more{background:none;border:1px solid var(--ln);border-radius:8px;color:var(--mut);padding:7px;width:100%;cursor:pointer}
 </style>
 <section id="v-pick" class="view">
@@ -538,7 +538,7 @@ textarea{width:100%;min-height:90px;background:var(--bg);border:1px solid var(--
 @media (max-width:700px){
   body{padding-bottom:calc(64px + env(safe-area-inset-bottom))}
   .top{padding:calc(8px + env(safe-area-inset-top)) 12px 8px;gap:8px}
-  .brand b{font-size:27px}.brand span{display:none}.brand .mark{width:37px;height:34px}.brand{gap:8px}
+  .brand b{font-size:27px}.brand span{display:none}.brand .mark{width:40px;height:35px}.brand{gap:8px}
   #stxt{display:none}.acc #accName{display:none}.acc{padding:7px 9px}
   .pill{padding:5px 9px;font-size:11px}
   .ic{min-width:118px;padding:5px 9px}.ic strong{font-size:14px}.ic small:last-child{display:none}
@@ -1362,7 +1362,7 @@ function renderCls() {
     ${x.news && (x.news.severe || x.news.label !== 'Trung tính') ? `<div style="font-size:12px;margin-top:2px" class="${x.news.severe || x.news.label === 'Tiêu cực' ? 'dn' : 'up'}">${x.news.severe ? '⚠ Tin rất xấu' : x.news.label === 'Tiêu cực' ? '▼ Tin tiêu cực' : '▲ Tin tích cực'}${x.news.flag && x.news.label !== 'Tích cực' ? ': ' + esc(x.news.flag.slice(0, 70)) : ''}</div>` : ''}
     <div class="w">${esc(x.why)}${x.ok != null ? ` <span class="mut" style="font-size:12px">· ${x.ok}/${x.total} điều kiện</span>` : ''}${x.win != null ? ` <span class="mut" style="font-size:12px">· lịch sử thắng ${x.win.toFixed(0)}%</span>` : ''}${x.tt ? ` <span class="mut" style="font-size:12px">· Minervini ${x.tt}</span>` : ''}${x.vcp ? ' <span class="up" style="font-size:12px">· nền VCP</span>' : ''}${x.flags && x.flags.length ? ` <span class="dn" style="font-size:12px">· ⚠ ${esc(x.flags[0].split(':')[0])}</span>` : ''}</div>
     <div class="l">${x.pull ? `Vùng mua <b class="up">${x.pull.lo.toFixed(2)}–${x.pull.hi.toFixed(2)}</b> · Cắt lỗ <b class="dn">${x.pull.stop.toFixed(2)}</b> · Mục tiêu <b class="rf">${x.pull.t1.toFixed(2)}</b>` : ''}${x.brk ? `${x.pull ? '<br>' : ''}Mua khi vượt <b style="color:var(--acc)">${x.brk.entry.toFixed(2)}</b> · cắt lỗ ${x.brk.stop.toFixed(2)}` : ''}</div></div>`;
-  $('#clsCols').innerHTML = r.groups.filter(g => g.k !== 'avoid').map(g => {
+  $('#clsCols').innerHTML = r.groups.filter(g => g.k !== 'avoid' && (g.k !== 'dip' || g.rows.length)).map(g => {
     const rows = flt(g.rows), n = clsMore[g.k] ? rows.length : 8;
     return `<div class="card col ${g.k}"><h3>${esc(g.t)}<span>${rows.length}</span></h3><p>${esc(g.d)}</p>${rows.slice(0, n).map(card).join('') || '<div class="mut" style="font-size:13px">Hiện chưa có mã nào.</div>'}${rows.length > n ? `<button class="more" data-more="${g.k}">Xem thêm ${rows.length - n} mã</button>` : ''}</div>`;
   }).join('');
@@ -1389,18 +1389,18 @@ function holdBox(h) {
 // Gợi ý khối lượng theo rủi ro (mỗi lệnh chỉ chấp nhận mất ~1% tổng tài sản nếu chạm cắt lỗ; tối đa 25% tài sản/mã, 10% khi thị trường yếu)
 function sizeBox(r) {
   if (!(r.buyTone >= 0) || !PF.cashSet) return r.buyTone >= 0 ? '<div class="mut" style="font-size:12.5px;margin:6px 0">Nhập số dư tiền mặt trong tab Danh mục để Sóng gợi ý nên mua bao nhiêu cổ phiếu cho vừa rủi ro.</div>' : '';
-  const pl = r.plan, pu = pl.pull, s = S.map.get(r.symbol) || {}, chase = r.stages && r.stages.mode === 'chase';
-  const entry = chase ? pl.price : pu ? pu.hi : pl.price, stop = chase ? (s.low || pl.price * 0.95) : pu ? pu.stop : pl.brk ? pl.brk.stop : pl.price * 0.93;
+  const pl = r.plan, pu = pl.pull, s = S.map.get(r.symbol) || {}, chase = r.stages && (r.stages.mode === 'chase' || r.stages.mode === 'hot' || r.stages.mode === 'dip');
+  const entry = chase ? pl.price : pu ? pu.hi : pl.price, stop = r.stages && r.stages.mode === 'dip' ? pl.price * 0.93 : chase ? (s.low || pl.price * 0.95) : pu ? pu.stop : pl.brk ? pl.brk.stop : pl.price * 0.93;
   if (!(entry > stop)) return '';
   const held = PF.list.reduce((a, h) => { const x = S.map.get(h.s); return a + h.q * (x ? (x.last || x.ref) : h.p) * 1000; }, 0), nav = held + PF.cash;
-  const risk = +store.get('riskPct', 1), weak = /giảm|yếu/i.test(r.marketLabel || ''), cap = nav * (weak ? 0.10 : 0.25);
+  const risk = +store.get('riskPct', 1) * (r.stages && r.stages.mode === 'dip' ? 0.5 : 1), weak = /giảm|yếu/i.test(r.marketLabel || ''), cap = nav * (weak ? 0.10 : 0.25);
   let q = Math.floor(nav * risk / 100 / ((entry - stop) * 1000) / 100) * 100;
   const lim = Math.min(cap, Math.max(0, PF.cash)); let why = 'giới hạn rủi ro';
   if (q * entry * 1000 > lim) { q = Math.floor(lim / (entry * 1000) / 100) * 100; why = lim === cap ? `giới hạn ${weak ? '10' : '25'}% tài sản/mã` : 'số tiền mặt hiện có'; }
   const val = q * entry * 1000, loss = q * (entry - stop) * 1000;
   return `<div class="act t0" style="padding:8px 12px;font-size:13px"><span class="mut" style="font-size:12px">Nên mua bao nhiêu (quản lý rủi ro)</span>
-    <div style="margin-top:3px">Tổng tài sản ${VN(nav)} đ · rủi ro mỗi lệnh <select id="riskSel" style="font-size:12px;padding:1px 4px;width:auto;height:auto;min-height:0;display:inline-block">${[0.5, 1, 1.5, 2].map(x => `<option value="${x}"${x === risk ? ' selected' : ''}>${String(x).replace('.', ',')}%</option>`).join('')}</select></div>
-    ${q >= 100 ? `<div style="margin-top:3px">Tối đa <b style="display:inline;font-size:14px" class="up">${VN(q)} CP</b> (~${VN(val)} đ, ${(val / nav * 100).toFixed(0)}% tài sản, theo ${why})${chase ? `; hôm nay chỉ mua phần đầu khoảng ${VN(Math.max(100, Math.floor(q / 300) * 100))} CP` : r.stages && r.stages.steps.length > 1 ? `; chia 2 lần: lần đầu ${VN(Math.ceil(q / 200) * 100)} CP, lần sau ${VN(q - Math.ceil(q / 200) * 100)} CP` : ''}. Nếu chạm cắt lỗ ${stop.toFixed(2)} chỉ mất khoảng <b style="display:inline;font-size:13px" class="dn">${VN(loss)} đ</b>.</div>` : `<div class="dn" style="margin-top:3px">Không đủ tiền hoặc điểm cắt lỗ quá xa để mua 1 lô (100 CP) trong mức rủi ro này.</div>`}</div>`;
+    <div style="margin-top:3px">Tổng tài sản ${VN(nav)} đ · rủi ro mỗi lệnh <select id="riskSel" style="font-size:12px;padding:1px 4px;width:auto;height:auto;min-height:0;display:inline-block">${[0.5, 1, 1.5, 2].map(x => `<option value="${x}"${x === +store.get('riskPct', 1) ? ' selected' : ''}>${String(x).replace('.', ',')}%</option>`).join('')}</select></div>
+    ${q >= 100 ? `<div style="margin-top:3px">Tối đa <b style="display:inline;font-size:14px" class="up">${VN(q)} CP</b> (~${VN(val)} đ, ${(val / nav * 100).toFixed(0)}% tài sản, theo ${why})${chase ? `; hôm nay chỉ mua phần đầu khoảng ${VN(Math.max(100, Math.floor(q / (r.stages.mode === 'chase' ? 300 : 200)) * 100))} CP` : r.stages && r.stages.steps.length > 1 ? `; chia 2 lần: lần đầu ${VN(Math.ceil(q / 200) * 100)} CP, lần sau ${VN(q - Math.ceil(q / 200) * 100)} CP` : ''}. Nếu chạm cắt lỗ ${stop.toFixed(2)} chỉ mất khoảng <b style="display:inline;font-size:13px" class="dn">${VN(loss)} đ</b>.</div>` : `<div class="dn" style="margin-top:3px">Không đủ tiền hoặc điểm cắt lỗ quá xa để mua 1 lô (100 CP) trong mức rủi ro này.</div>`}</div>`;
 }
 document.addEventListener('change', e => { if (e.target && e.target.id === 'riskSel') { store.set('riskPct', +e.target.value); if (D.sym) loadPlan(D.sym); } });
 async function loadPlan(sym) {
@@ -1422,7 +1422,7 @@ async function loadPlan(sym) {
       ${r.hold ? holdBox(r.hold) : ''}
       <div class="vbig ${TONEC[r.buyTone]}" style="font-size:16px">Mua mới: ${esc(r.buyView)} <span class="mut" style="font-size:12px;font-weight:500">· xu hướng ${esc(pl.trendLabel.toLowerCase())}</span></div>
       ${r.checks ? `<div class="mut" style="font-size:12px">Điều kiện mua (đạt ${r.checks.filter(c => c.ok && !c.soft).length}/${r.checks.filter(c => !c.soft).length}):</div><div class="chk2">${r.checks.map(c => `<span class="${c.ok ? '' : 'no'}"><b class="${c.ok ? 'up' : c.soft ? 'rf' : 'dn'}">${c.ok ? '✓' : c.soft ? '!' : '✗'}</b>${esc(c.t)}${c.hard && !c.ok ? ' <span class="dn" style="font-size:11px">(bắt buộc)</span>' : ''}${c.soft && !c.ok ? ' <span class="rf" style="font-size:11px">(chỉ mua ít)</span>' : ''}</span>`).join('')}</div>` : ''}
-      ${r.stages && r.buyTone >= 0 ? `<div class="act ${r.stages.mode === 'chase' ? 't0' : 't1'}" style="padding:8px 12px"><span class="mut" style="font-size:12px">${r.stages.mode === 'chase' ? 'Kế hoạch mua chia phần (không mua đuổi một lần)' : 'Kế hoạch mua chia phần'}</span>${r.stages.steps.map(x => `<div style="font-size:13px;margin-top:4px"><b style="display:inline;font-size:13px" class="${x.w === '0' ? 'dn' : 'up'}">${x.w === '0' ? 'Hôm nay' : 'Phần ' + esc(x.w)}</b> · ${esc(x.t)}</div>`).join('')}${r.stages.cancel ? `<div style="font-size:12.5px;margin-top:4px" class="dn">${esc(r.stages.cancel)}</div>` : ''}</div>` : ''}
+      ${r.stages && r.buyTone >= 0 ? `<div class="act ${r.stages.mode === 'chase' ? 't0' : 't1'}" style="padding:8px 12px"><span class="mut" style="font-size:12px">${r.stages.mode === 'chase' ? 'Kế hoạch mua chia phần (không mua đuổi một lần)' : r.stages.mode === 'hot' ? 'Phiên bứt phá ở mã lớn: kế hoạch mua' : r.stages.mode === 'dip' ? 'Bắt đáy có kỷ luật (lướt nhịp hồi, tỷ trọng nhỏ)' : 'Kế hoạch mua chia phần'}</span>${r.stages.steps.map(x => `<div style="font-size:13px;margin-top:4px"><b style="display:inline;font-size:13px" class="${x.w === '0' ? 'dn' : 'up'}">${x.w === '0' ? 'Hôm nay' : 'Phần ' + esc(x.w)}</b> · ${esc(x.t)}</div>`).join('')}${r.stages.cancel ? `<div style="font-size:12.5px;margin-top:4px" class="dn">${esc(r.stages.cancel)}</div>` : ''}</div>` : ''}
       ${sizeBox(r)}
       ${r.quality ? `<div class="qbox">
         <div><b class="${r.quality.flags.length ? 'dn' : 'up'}">${r.quality.flags.length ? '⚠ Dấu hiệu bị xả hàng' : '✓ Chưa thấy dấu hiệu bị xả hàng'}</b>${r.quality.flags.map(f => `<div class="dn" style="font-size:13px">• ${esc(f.t)}</div>`).join('')}</div>

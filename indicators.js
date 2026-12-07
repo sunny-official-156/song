@@ -424,7 +424,8 @@
     const extAtr = o.atr ? (p - m20) / o.atr : null, pivotDist = o.pivot && p > o.pivot ? (p / o.pivot - 1) * 100 : null;
     const closeLoc = b.h > b.l ? (b.c - b.l) / (b.h - b.l) : 0.5;
     const why = [];
-    if (pct >= 4) why.push(`vừa tăng ${pct.toFixed(1)}% trong phiên`);
+    const bigLiq = o.liq != null && o.liq >= 20e9;   // nghiên cứu 80 mã: mua phiên bứt phá ở mã ≥ 20 tỷ/phiên vẫn lãi hơn chờ
+    if (pct >= 4 && !bigLiq) why.push(`vừa tăng ${pct.toFixed(1)}% trong phiên ở mã thanh khoản thấp`);
     if (extAtr != null && extAtr > 2.5) why.push(`giá cách MA20 tới ${extAtr.toFixed(1)} lần biên độ ngày`);
     if (pivotDist != null && pivotDist > 5) why.push(`đã cao hơn điểm bứt phá ${pivotDist.toFixed(1)}%`);
     // 4) Nền tích luỹ co hẹp dần, khối lượng cạn (VCP)
@@ -436,7 +437,7 @@
     for (let i = n; i > 0 && (C[i] / C[i - 1] - 1) * 100 >= lim; i--) ceilRun++;
     const small = (o.liq != null && o.liq < 10e9) || p < 5;
     return { tt: { list: tt, pass: ttPass, total: ttKnown.length }, flags, distSev: flags.reduce((s, f) => s + f.sev, 0),
-      chase: { on: why.length > 0, why, pct, extAtr, pivotDist, closeLoc }, vcp, vcpTxt: vcp ? `Nền tích luỹ co hẹp dần (${r1.toFixed(0)}% → ${r2.toFixed(0)}% → ${r3.toFixed(0)}%), khối lượng cạn: kiểu nền đẹp trước bứt phá (VCP)` : '',
+      chase: { on: why.length > 0, why, pct, extAtr, pivotDist, closeLoc, hot: pct >= 4 && bigLiq }, vcp, vcpTxt: vcp ? `Nền tích luỹ co hẹp dần (${r1.toFixed(0)}% → ${r2.toFixed(0)}% → ${r3.toFixed(0)}%), khối lượng cạn: kiểu nền đẹp trước bứt phá (VCP)` : '',
       small, ceilRun, spike: spikeStats(bars) };
   }
 
