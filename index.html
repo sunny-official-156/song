@@ -399,7 +399,7 @@ textarea{width:100%;min-height:90px;background:var(--bg);border:1px solid var(--
 </section>
 <section id="v-flow" class="view">
   <div class="card" style="margin-bottom:12px"><h3>Dấu hiệu gom hàng & xả hàng <span class="mut" style="font-weight:400" id="flowMsg"></span></h3>
-    <div class="mut" style="font-size:13px">Quét khoảng 300 mã thanh khoản nhất, cập nhật vài phút một lần trong phiên. Gom hàng: rũ bỏ (Wyckoff spring), pocket pivot, khối lượng phiên tăng áp đảo, gom âm thầm (OBV), khối lượng chặn đà giảm. Xả hàng: nhiều phiên giảm kèm khối lượng lớn, râu trên dài ở vùng đỉnh, khối lượng lớn mà giá không đi, bứt phá thất bại. Đây là dấu hiệu để chú ý, không phải lệnh mua/bán: luôn xem thêm kế hoạch của từng mã.</div>
+    <div class="mut" style="font-size:13px">Chỉ liệt kê dấu hiệu ĐÃ KIỂM CHỨNG trên 150 mã (2021–2026), mỗi mã một kết luận. <b>Gom:</b> khối lượng chặn đà giảm (phiên giảm khối lượng đột biến nhưng đóng cửa nửa trên) → 3 tháng sau TB +6,9%, 64% có lãi (mặt bằng +3,1%, 51%), nhưng 10 phiên đầu thường còn giảm: hợp tích luỹ dần, không hợp lướt. <b>Xả:</b> bứt phá thất bại, hoặc từ 2 dấu hiệu xả cùng lúc → 3 tháng sau trung vị −0,7% đến −1,3% (mặt bằng +0,3%). Các dấu hiệu sách vở khác (pocket pivot, rũ bỏ, OBV, râu trên dài, nhiều phiên giảm khối lượng lớn…) ở VN không dự báo tốt hơn ngẫu nhiên nên không đưa vào. Đây là xác suất, không phải lệnh mua/bán.</div>
   </div>
   <div class="cls" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))">
     <div class="card col buy"><h3>🟢 Có dấu hiệu gom hàng<span id="gomN"></span></h3><div id="gomList" class="mut">Đang quét…</div></div>
@@ -1437,8 +1437,8 @@ async function loadPlan(sym) {
       ${r.longView && r.stages !== r.longStages && !(r.stages && r.stages.mode === 'diplong') ? `<div class="act t0" style="padding:8px 12px;font-size:13px">📅 ${esc(r.longView)}. ${esc(r.longStages.cancel)}</div>` : ''}
       ${sizeBox(r)}
       ${r.quality ? `<div class="qbox">
-        <div><b class="${r.quality.flags.length ? 'dn' : 'up'}">${r.quality.flags.length ? '⚠ Dấu hiệu bị xả hàng' : '✓ Chưa thấy dấu hiệu bị xả hàng'}</b>${r.quality.flags.map(f => `<div class="dn" style="font-size:13px">• ${esc(f.t)}</div>`).join('')}</div>
-        ${r.quality.acc && r.quality.acc.list.length ? `<div><b class="up">✓ Dấu hiệu gom hàng (10 phiên gần nhất)</b>${r.quality.acc.list.map(x => `<div class="up" style="font-size:13px">• ${esc(x.t)} <span class="mut">(${esc(x.d)})</span></div>`).join('')}</div>` : ''}
+        <div><b class="${r.quality.distStrong ? 'dn' : r.quality.flags.length ? 'rf' : 'up'}">${r.quality.distStrong ? '⚠ Tín hiệu xả đáng chú ý (đã kiểm chứng)' : r.quality.flags.length ? 'Dấu hiệu xả theo sách (ở VN chưa thấy hiệu quả, chỉ tham khảo)' : '✓ Chưa thấy dấu hiệu bị xả hàng'}</b>${r.quality.flags.map(f => `<div class="${r.quality.distStrong ? 'dn' : 'mut'}" style="font-size:13px">• ${esc(f.t)}</div>`).join('')}</div>
+        ${r.quality.acc && r.quality.acc.list.length ? `<div><b class="up">✓ Dấu hiệu gom hàng (10 phiên gần nhất)</b>${r.quality.acc.list.map(x => `<div class="${x.ev === 'ok' ? 'up' : 'mut'}" style="font-size:13px">• ${esc(x.t)} <span class="mut">(${esc(x.d)}) · ${x.ev === 'ok' ? '<b class="up" style="font-size:12px">đã kiểm chứng: 3 tháng TB +6,9%, 64% có lãi; ngắn hạn có thể giảm tiếp</b>' : x.ev === 'neg' ? 'theo sách; ở VN 10 phiên sau thường giảm tiếp' : 'theo sách; ở VN chưa thấy hiệu quả'}</span></div>`).join('')}</div>` : ''}
         <div><b class="${r.quality.tt.pass >= 6 ? 'up' : r.quality.tt.pass >= 4 ? 'rf' : 'dn'}">Xu hướng dài hạn (Minervini): ${r.quality.tt.pass}/${r.quality.tt.total}</b>${r.quality.tt.list.filter(x => x.ok === false).length ? `<div class="mut" style="font-size:12.5px">Chưa đạt: ${r.quality.tt.list.filter(x => x.ok === false).map(x => esc(x.t)).join('; ')}</div>` : ''}</div>
         ${r.quality.vcp ? `<div class="up" style="font-size:13px">✓ ${esc(r.quality.vcp)}</div>` : ''}
         ${r.quality.small || r.quality.ceilRun >= 2 ? `<div class="dn" style="font-size:13px">⚠ ${r.quality.ceilRun >= 2 ? `Tăng trần ${r.quality.ceilRun} phiên liên tiếp` : 'Mã nhỏ hoặc thanh khoản thấp'}: dễ bị làm giá, chỉ nên theo dõi.</div>` : ''}
@@ -1662,7 +1662,7 @@ function pfStopCheck() {
     const s = S.map.get(h.s); if (!s || !(s.last > 0)) continue;
     let r = RING.get(h.s); if (!r) RING.set(h.s, r = []); TA.ringPush(r, now, s.last);
     const H = PF.meta[h.s] && PF.meta[h.s].pl && PF.meta[h.s].pl.hold; if (!H) continue;
-    const Q = PF.meta[h.s].pl.quality, hp = { s: h.s, cost: h.p, stop: H.stop, tp: H.takeProfit, t2: H.t2, mode: H.mode, act: H.action, dist: Q ? Q.flags.filter(f => f.sev >= 2 || Q.flags.length >= 2).map(f => f.t) : [] };
+    const Q = PF.meta[h.s].pl.quality, hp = { s: h.s, cost: h.p, stop: H.stop, tp: H.takeProfit, t2: H.t2, mode: H.mode, act: H.action, dist: Q && Q.distStrong ? Q.flags.map(f => f.t) : [] };
     for (const e of TA.holdEvents(hp, s, TA.ringChg(r, now, 15), m)) if (warnedOnce(h.s + ':' + e.k)) notify(e.title, e.body, e.tone, h.s);
   }
 }
@@ -1799,7 +1799,7 @@ loadRadar();
 // Tab Gom / Xả
 const FLOW_MORE = { gom: 0, xa: 0 };
 function flowCard(r, kind) {
-  const items = kind === 'gom' ? r.acc.map(a => `<div style="font-size:12.5px;margin-top:2px"><span class="up">▲</span> ${esc(a.t)} <span class="mut">(${esc(a.d)})</span></div>`) : r.flags.map(f => `<div style="font-size:12.5px;margin-top:2px" class="dn">▼ ${esc(f.t)}</div>`);
+  const items = kind === 'gom' ? r.acc.filter(a => a.ev === 'ok').map(a => `<div style="font-size:12.5px;margin-top:2px"><span class="up">▲</span> ${esc(a.t)} <span class="mut">(${esc(a.d)})</span></div>`) : r.flags.map(f => `<div style="font-size:12.5px;margin-top:2px" class="dn">▼ ${esc(f.t)}</div>`);
   return `<div class="sc" data-s="${esc(r.s)}"><div class="t"><b>${esc(r.s)}</b><span class="${sg(r.pct)}">${P(r.last)} <small>${pc(r.pct)}</small></span></div>
     <div class="l">${esc(r.sec || r.ex)} · ${esc(r.trend || '')} · RSI ${r.rsi == null ? '—' : r.rsi.toFixed(0)} · Minervini ${esc(r.tt)} · GT TB ${(r.liq / 1e9).toFixed(0)} tỷ${r.small ? ' · <span class="dn">mã nhỏ</span>' : ''}</div>${items.join('')}</div>`;
 }

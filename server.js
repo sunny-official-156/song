@@ -735,7 +735,7 @@ async function tradePlan(sym, cost, date) {
     score: { total: sc.total, tier: sc.tier, tone: sc.tone, parts: sc.parts, hasFund: sc.hasFund }, weekly: sc.wk, cmf: sc.cmf, obv: sc.obv, simPull: sc.sim, simBrk,
     beta: st && st.beta, corr: st && st.corr, rs60: st && st.rs60, quad: q0.quad, news: nsc,
     checks: chk.list.map(x => ({ t: x.t, ok: x.ok, hard: !!x.hard, soft: !!x.soft })), waitAbove,
-    quality: qa && { acc: qa.acc, tt: qa.tt, flags: qa.flags, chase: qa.chase, vcp: qa.vcpTxt, small: qa.small, ceilRun: qa.ceilRun, spike: qa.spike, spikeTxt: TA.spikeText(qa.spike, sym) },
+    quality: qa && { distStrong: qa.distStrong, acc: qa.acc, tt: qa.tt, flags: qa.flags, chase: qa.chase, vcp: qa.vcpTxt, small: qa.small, ceilRun: qa.ceilRun, spike: qa.spike, spikeTxt: TA.spikeText(qa.spike, sym) },
     stages: stagePlan(pl, qa, s, q0.quad, mr, sym), mdist: ctx.mdist, fund: ra0 ? { roe: ra0.roe, npGrowth: ra0.npGrowth, revGrowth: ra0.revGrowth, debtEq: ra0.debtEq, eps4q: ra0.eps4q, foreignOwn: ra0.foreignOwn, freeFloat: ra0.freeFloat } : null,
     foreign: s.fbv || s.fsv ? { buy: s.fbv, sell: s.fsv, net: s.fbv - s.fsv, ratio: fnetOf(s) } : null };
   if (mr === 0 && pl.rsi != null && pl.rsi < 30 && (LIQ.get(sym) || 0) >= 20e9 && !nsc.severe && nsc.label !== 'Tiêu cực') {
@@ -834,7 +834,7 @@ function buyChecks({ pl, a, sb, rs20, quad, ss, nsc, ra, mr, q, mdist, fnet }) {
     { k: 'news', hard: 1, ok: !(nsc && (nsc.severe || nsc.label === 'Tiêu cực')), t: 'Không có tin tiêu cực' },
     { k: 'fund', ok: !ra || ra.pe == null || ra.pe > 0, t: 'Doanh nghiệp đang có lãi (P/E dương)' },
     { k: 'score', ok: !ss || ss.total >= 62, t: 'Điểm Sóng ≥ 62' },
-    { k: 'distrib', hard: 1, ok: !q || (!q.flags.some(f => f.sev >= 2) && q.flags.length < 2), t: 'Không có dấu hiệu bị xả hàng (phiên giảm khối lượng lớn, râu trên dài, bứt phá thất bại)' },
+    { k: 'distrib', soft: 1, ok: !q || !q.distStrong, t: 'Không có bứt phá thất bại hay nhiều dấu hiệu xả cùng lúc (đã kiểm chứng: 3 tháng sau kém hơn mặt bằng)' },
     { k: 'thin', hard: 1, ok: !q || (!q.small && q.ceilRun < 2), t: 'Không phải mã nhỏ, thanh khoản thấp hay tăng trần liên tiếp' },
     { k: 'chase', ok: !q || !q.chase.on, t: 'Không phải mua đuổi (giá chưa chạy quá xa, không phải phiên tăng nóng)' },
     { k: 'fundpump', hard: 1, ok: !(q && q.chase.hot && ra && ((ra.roe != null && ra.roe < 0.05) || (ra.npGrowth != null && ra.npGrowth < -0.3))), t: 'Không phải "doanh nghiệp yếu mà giá tăng nóng" (dấu hiệu làm giá)' },
@@ -973,13 +973,14 @@ async function accDist() {
         const bars = mergeLive((await history(s.s, '1D', 420)).bars, s), pl = TA.plan(bars, s.ex); if (!pl) return null;
         const a = TA.analyze(bars), rs20 = a && a.chg20 != null && ctx.idx20 != null ? a.chg20 - ctx.idx20 : null;
         const qa = qualityFor(s.s, bars, pl, s, rs20); if (!qa) return null;
-        if (!qa.acc.n && !qa.flags.length) return null;
+        const gomOk = qa.acc.strong && !qa.distStrong, xaOk = qa.distStrong && !qa.acc.strong;
+        if (!gomOk && !xaOk) return null;
         return { s: s.s, ex: s.ex, sec: sm && sm.v.names[sm.v.bySym[s.s]] || '', last: pl.price, pct: s.pct, liq: LIQ.get(s.s) || 0, trend: pl.trendLabel, rsi: pl.rsi,
-          acc: qa.acc.list, flags: qa.flags, distSev: qa.distSev, tt: qa.tt.pass + '/' + qa.tt.total, small: qa.small };
+          verdict: gomOk ? 'gom' : 'xa', acc: qa.acc.list, flags: qa.flags, distSev: qa.distSev, tt: qa.tt.pass + '/' + qa.tt.total, small: qa.small };
       } catch { return null; }
     })).filter(Boolean);
-    const gom = rows.filter(r => r.acc.length && !r.flags.some(f => f.sev >= 2)).sort((x, y) => (y.acc.length - x.acc.length) || (y.liq - x.liq));
-    const xa = rows.filter(r => r.flags.length).sort((x, y) => (y.distSev - x.distSev) || (y.liq - x.liq));
+    const gom = rows.filter(r => r.verdict === 'gom').sort((x, y) => y.liq - x.liq);
+    const xa = rows.filter(r => r.verdict === 'xa').sort((x, y) => (y.flags.length - x.flags.length) || (y.liq - x.liq));
     return { t: Date.now(), scanned: list.length, gom, xa };
   });
 }
@@ -1142,7 +1143,6 @@ async function classify() {
         else if (!cat && chk.all) { cat = 'buy'; why = chk.breakout ? `Vượt đỉnh 20 phiên, khối lượng ×${a.volRatio.toFixed(1)}` : `Giá đang trong vùng mua ${pl.pull.lo.toFixed(2)}–${pl.pull.hi.toFixed(2)}`; why += ` · đạt đủ ${chk.list.filter(x => !x.soft).length} điều kiện`; }
         else if (!cat && chk.onlyChase) { cat = 'wait'; why = `Chờ xác nhận, không mua đuổi: ${qa.chase.why.join(', ')}. Mua chia phần theo kế hoạch`; }
         else if (!cat && candidate && !chk.hardMiss.length && chk.miss.length <= 4) { cat = 'wait'; why = 'Còn thiếu: ' + chk.miss.map(x => x.t.split(' (')[0].toLowerCase()).join('; '); }
-        else if (!cat && candidate && chk.hardMiss.some(x => x.k === 'distrib')) { cat = 'avoid'; why = 'Dấu hiệu bị xả hàng: ' + qa.flags.map(f => f.t.split(':')[0]).join('; '); }
         else if (!cat && candidate && chk.hardMiss.some(x => x.k === 'thin')) { cat = 'watch'; why = qa.ceilRun >= 2 ? `Tăng trần ${qa.ceilRun} phiên liên tiếp: chỉ theo dõi, không đuổi` : 'Mã nhỏ/thanh khoản thấp: chỉ theo dõi'; }
         else if (!cat && candidate && chk.hardMiss.some(x => x.k === 'news')) { cat = 'avoid'; why = `Tin tiêu cực gần đây${nsc.flags[0] ? ': “' + nsc.flags[0].title.slice(0, 70) + '”' : ''}`; }
         else if (!cat && (nearBrk || early)) { cat = 'watch'; why = nearBrk ? `Cách điểm vượt ${pl.brk.entry.toFixed(2)} chỉ ${pl.brk.dist.toFixed(1)}%` : sig('golden') ? 'MA20 vừa cắt lên MA50' : 'MACD vừa cắt lên'; if (chk.miss.length) why += ` · còn thiếu ${chk.miss.length} điều kiện`; }
@@ -1746,7 +1746,7 @@ async function holdPlan(h) {
   const key = h.s + '|' + h.p + '|' + h.d, c = PUSH.plans.get(key);
   if (c && Date.now() - c.t < 10 * 60e3) return c.v;
   const tp = await tradePlan(h.s, h.p, h.d), H = tp.hold;
-  const v = H ? { s: h.s, cost: h.p, stop: H.stop, tp: H.takeProfit, t2: H.t2, mode: H.mode, act: H.action, dist: tp.quality ? tp.quality.flags.filter(f => f.sev >= 2 || tp.quality.flags.length >= 2).map(f => f.t) : [] } : null;
+  const v = H ? { s: h.s, cost: h.p, stop: H.stop, tp: H.takeProfit, t2: H.t2, mode: H.mode, act: H.action, dist: tp.quality && tp.quality.distStrong ? tp.quality.flags.map(f => f.t) : [] } : null;
   PUSH.plans.set(key, { t: Date.now(), v }); return v;
 }
 const ALT_TXT = { up: 'Giá ≥', down: 'Giá ≤', pup: 'Tăng ≥', pdn: 'Giảm ≥' };

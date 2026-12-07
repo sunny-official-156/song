@@ -340,7 +340,7 @@
     } else if (tp[0] && p >= tp[0] && (pl == null || pl > 0)) {
       out.push({ k: 'tp1', tone: 'up', title: `🟢 KHUYẾN NGHỊ BÁN · ${h.s}: chốt lời một phần`, body: `Giá ${f(p)} chạm kháng cự/mục tiêu ${f(tp[0])}. Có thể bán 1/3–1/2, phần còn lại giữ tiếp.${plTxt}${wait}` });
     }
-    if (h.dist && h.dist.length) out.push({ k: 'distrib', tone: 'dn', title: `⚠️ CẢNH BÁO BÁN BỚT · ${h.s}: dấu hiệu bị xả hàng`, body: `${h.dist.join('. ')}. Cân nhắc bán bớt hoặc nâng điểm dừng, đừng mua thêm.${plTxt}${wait}` });
+    if (h.dist && h.dist.length) out.push({ k: 'distrib', tone: 'dn', title: `⚠️ CẢNH BÁO · ${h.s}: tín hiệu xả đáng chú ý`, body: `${h.dist.join('. ')}. Lịch sử 150 mã: sau tín hiệu này 3 tháng thường kém hơn mặt bằng. Nâng điểm dừng, không mua thêm; bán bớt nếu thủng hỗ trợ.${plTxt}${wait}` });
     if (st.floor && p <= st.floor) out.push({ k: 'drop', tone: 'dn', title: `⚠️ CẢNH BÁO · ${h.s}: giảm sàn`, body: `Giá ${f(p)} đang nằm sàn. Đừng bán hoảng loạn ở giá sàn nếu chưa thủng điểm dừng; nếu đã thủng, ưu tiên giữ kỷ luật.${plTxt}` });
     else if ((chg15 != null && chg15 <= -3) || st.pct <= -5) out.push({ k: 'drop', tone: 'dn', title: `⚠️ CẢNH BÁO · ${h.s}: rơi mạnh bất ngờ`, body: `Giá ${f(p)}, ${chg15 != null && chg15 <= -3 ? `giảm ${Math.abs(chg15).toFixed(1)}% chỉ trong 15 phút` : `giảm ${Math.abs(st.pct).toFixed(1)}% trong phiên`}. Xem tin tức và điểm dừng${h.stop ? ` (${f(h.stop)})` : ''} để quyết định.${plTxt}` });
     if (st.ceil && p >= st.ceil && (pl == null || pl > 0)) out.push({ k: 'ceil', tone: 'up', title: `💡 CÂN NHẮC CHỐT LỜI · ${h.s}: tăng trần`, body: `Giá ${f(p)} chạm trần. Nếu lãi đã tốt có thể chốt một phần; nếu dư mua trần lớn thì giữ tiếp.${plTxt}${wait}` });
@@ -426,9 +426,9 @@
     const n = bars.length - 1, list = [], seen = new Set();
     for (let i = n; i >= Math.max(60, n - 9); i--) {
       const a = accumAt(bars, i); if (!a) continue;
-      for (const k of Object.keys(ACC_TXT)) if (a[k] && !seen.has(k)) { seen.add(k); list.push({ k, d: dmy(bars[i].t), t: ACC_TXT[k] }); }
+      for (const k of Object.keys(ACC_TXT)) if (a[k] && !seen.has(k)) { seen.add(k); list.push({ k, d: dmy(bars[i].t), t: ACC_TXT[k], ev: k === 'stopVol' ? 'ok' : k === 'spring' ? 'neg' : 'weak' }); }
     }
-    return { list, n: list.length };
+    return { list, n: list.length, strong: list.some(x => x.ev === 'ok') };
   }
   function quality(bars, o = {}) {
     const n = bars.length - 1; if (n < 60) return null;
@@ -483,7 +483,10 @@
     const lim = (LIMIT[o.ex] || 7) - 0.5; let ceilRun = 0;
     for (let i = n; i > 0 && (C[i] / C[i - 1] - 1) * 100 >= lim; i--) ceilRun++;
     const small = (o.liq != null && o.liq < 10e9) || p < 5;
-    return { tt: { list: tt, pass: ttPass, total: ttKnown.length }, flags, distSev: flags.reduce((s, f) => s + f.sev, 0),
+    // Mức bằng chứng (nghiên cứu 150 mã, 2021–2026): chỉ 'bứt phá thất bại' và '≥ 2 dấu hiệu cùng lúc' kém hơn mặt bằng sau 3 tháng
+    for (const f of flags) f.ev = f.k === 'failbrk' ? 'ok' : 'weak';
+    const distStrong = flags.some(f => f.k === 'failbrk') || flags.length >= 2;
+    return { distStrong, tt: { list: tt, pass: ttPass, total: ttKnown.length }, flags, distSev: flags.reduce((s, f) => s + f.sev, 0),
       chase: { on: why.length > 0, why, pct, extAtr, pivotDist, closeLoc, hot: pct >= 4 && bigLiq }, vcp, vcpTxt: vcp ? `Nền tích luỹ co hẹp dần (${r1.toFixed(0)}% → ${r2.toFixed(0)}% → ${r3.toFixed(0)}%), khối lượng cạn: kiểu nền đẹp trước bứt phá (VCP)` : '',
       small, ceilRun, spike: spikeStats(bars), dayHigh: b.h, dayLow: b.l, acc: accumSum(bars) };
   }
