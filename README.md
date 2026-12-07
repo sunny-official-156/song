@@ -72,3 +72,9 @@ Muốn chặn người lạ tạo tài khoản: thêm biến `ALLOW_SIGNUP` = `o
 ## Cài lên điện thoại như ứng dụng
 - Android (Chrome): mở web → menu ⋮ → **Cài đặt ứng dụng** / **Thêm vào màn hình chính** (hoặc nút "Cài Sóng lên màn hình chính" trong mục Thêm).
 - iPhone (Safari): nút Chia sẻ → **Thêm vào MH chính**.
+
+## Cảnh báo tự động & thông báo về điện thoại
+- **Cảnh báo bán** (tab Danh mục): thủng điểm cắt lỗ, sắp chạm điểm dừng, chạm mục tiêu chốt lời, hồi lên mức bán bớt, rơi/tăng ±3% trong 15 phút, sàn/trần.
+- **Báo mua** (khung ⚡ Radar ở tab Gợi ý): mã đã lọc vượt đỉnh kèm khối lượng, về vùng mua, hoặc tăng nhanh kèm khối lượng lớn. Radar chạy 9:15–14:45.
+- **Thông báo về điện thoại khi đã đóng web**: bấm "Bật thông báo về điện thoại" trong tab Danh mục. iPhone cần "Thêm vào MH chính" và mở từ biểu tượng trước.
+- Khoá thông báo (VAPID) tự tạo và lưu cùng dữ liệu tài khoản. **Nên đặt GITHUB_TOKEN** để khoá và danh sách thiết bị không mất khi Render khởi động lại (nếu mất, web tự đăng ký lại khi mở).

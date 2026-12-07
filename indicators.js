@@ -249,7 +249,7 @@
     return { n: rets.length, win: rets.filter(x => x > 0).length / rets.length * 100, exp: rets.reduce((a, b) => a + b, 0) / rets.length * 100, scope };
   }
   /* ---- Điểm Sóng 0–100 ---- */
-  const TIERS = [[75, 'Mua', 2], [62, 'Mua thăm dò / tích luỹ', 1], [48, 'Theo dõi', 0], [35, 'Thận trọng / giảm tỷ trọng', -1], [-1, 'Tránh / bán', -2]];
+  const TIERS = [[75, 'Mua', 2], [62, 'Mua thăm dò / tích luỹ', 1], [48, 'Theo dõi', 0], [35, 'Thận trọng / bán bớt', -1], [-1, 'Tránh / bán', -2]];
   function songScore(o) {
     const p = o.plan, cl = (x, a, b) => Math.max(a, Math.min(b, x)), parts = [];
     // 1. Xu hướng (25)
@@ -287,6 +287,66 @@
     return { total, tier: t[1], tone: t[2], parts: parts.map(x => ({ ...x, v: Math.round(x.v * 10) / 10 })) };
   }
 
-  const api = { sma, ema, rsi, macd, bollinger, atr, analyze, plan, tickOf, cmf, obvTrend, weekly, simPlan, songScore, TIERS, REG, regIdx, regimeSeries, SB, sbIdx, stockScoreSeries, stats };
+  /* ---------- cảnh báo biến động trong phiên (dùng chung máy chủ & trình duyệt) ---------- */
+  // Ghi giá vào "chuỗi" theo thời gian (mỗi ≥ 20 giây một mẫu, giữ 40 phút gần nhất)
+  function ringPush(r, t, p) {
+    if (!r || !(p > 0)) return;
+    const l = r[r.length - 1];
+    if (l && t - l.t < 20e3) { l.p = p; return; }
+    r.push({ t, p });
+    while (r.length && t - r[0].t > 40 * 60e3) r.shift();
+  }
+  // % thay đổi trong `mins` phút gần nhất; null nếu chưa đủ dữ liệu (cần ít nhất 60% khoảng thời gian)
+  function ringChg(r, t, mins) {
+    if (!r || r.length < 2) return null;
+    const from = t - mins * 60e3; let i = 0;
+    while (i < r.length - 1 && r[i].t < from) i++;
+    if (i > 0 && r[i].t > from) i--;                    // lấy mẫu ngay trước mốc thời gian
+    const a = r[i], b = r[r.length - 1];
+    if (b.t - a.t < mins * 60e3 * 0.6 || !(a.p > 0)) return null;
+    return (b.p / a.p - 1) * 100;
+  }
+  // Số phút giao dịch đã trôi qua (9:00–11:30, 13:00–14:45; m = phút trong ngày, giờ VN)
+  function sessMin(m) { return Math.max(0, Math.min(m, 690) - 540) + Math.max(0, Math.min(m, 885) - 780); }
+  // Nhịp khối lượng: GT khớp hôm nay so với mức "lẽ ra phải có" tới giờ này theo trung bình 20 phiên
+  function paceOf(val, avg, m) {
+    if (!(val > 0) || !(avg > 0)) return 0;
+    const frac = Math.max(0.08, Math.min(1, sessMin(m) / 255));
+    return val / (avg * frac);
+  }
+  // Cảnh báo cho 1 mã đang nắm giữ. h: {s, cost, stop, tp[], t2, mode, act}; st: giá trên bảng; chg15: % 15 phút; m: phút trong ngày
+  function holdEvents(h, st, chg15, m) {
+    const out = [], p = st && st.last; if (!h || !(p > 0)) return out;
+    const f = x => (+x).toFixed(2);
+    const pl = h.cost > 0 ? (p / h.cost - 1) * 100 : null;
+    const plTxt = pl == null ? '' : ` Đang ${pl >= 0 ? 'lãi' : 'lỗ'} ${Math.abs(pl).toFixed(1)}% so với giá vốn.`;
+    const wait = h.t2 ? ' Cổ phiếu chưa về tài khoản (chưa đủ T+2): đặt lệnh ngay khi hàng về.' : '';
+    const late = m >= 855;                               // sau 14:15: sắp đóng cửa
+    if (h.stop > 0 && p < h.stop) {
+      const body = h.mode === 'new'
+        ? `Giá ${f(p)} đã thủng điểm dừng ${f(h.stop)} (đặt theo giá vốn). Kỷ luật: bán cắt lỗ để giữ vốn.`
+        : late ? `Sắp đóng cửa mà giá ${f(p)} vẫn dưới điểm dừng ${f(h.stop)}: theo kế hoạch nên bán (có thể đặt lệnh ATC).`
+          : `Giá ${f(p)} đang dưới điểm dừng ${f(h.stop)}. Nếu tới gần cuối phiên vẫn dưới mức này thì bán cắt lỗ; nếu rơi thêm nhanh có thể bán trước một nửa.`;
+      out.push({ k: late && h.mode !== 'new' ? 'stopclose' : 'stop', tone: 'dn', title: `${h.s}: BÁN CẮT LỖ`, body: body + plTxt + wait });
+    } else if (h.stop > 0 && p <= h.stop * 1.015) {
+      out.push({ k: 'near', tone: 'dn', title: `${h.s}: sắp chạm điểm dừng`, body: `Giá ${f(p)}, chỉ còn cách điểm dừng ${f(h.stop)} khoảng ${((p / h.stop - 1) * 100).toFixed(1)}%. Chuẩn bị sẵn lệnh bán nếu thủng.${plTxt}` });
+    }
+    const tp = (h.tp || []).filter(x => x > 0);
+    const rebound = /hồi/.test(h.act || '');
+    if (tp[0] && p >= tp[0] && rebound) {
+      out.push({ k: 'rebound', tone: 'up', title: `${h.s}: đã hồi lên – BÁN BỚT`, body: `Giá ${f(p)} đã hồi lên ${f(tp[0])} như kế hoạch "${h.act}". Tận dụng nhịp hồi để bán bớt.${plTxt}${wait}` });
+    } else if (tp[1] && p >= tp[1] && (pl == null || pl > 0)) {
+      out.push({ k: 'tp2', tone: 'up', title: `${h.s}: CHỐT LỜI phần lớn`, body: `Giá ${f(p)} đã vượt mục tiêu thứ hai ${f(tp[1])}. Có thể chốt phần lớn, phần còn lại giữ với điểm dừng nâng lên.${plTxt}${wait}` });
+    } else if (tp[0] && p >= tp[0] && (pl == null || pl > 0)) {
+      out.push({ k: 'tp1', tone: 'up', title: `${h.s}: CHỐT LỜI một phần`, body: `Giá ${f(p)} chạm kháng cự/mục tiêu ${f(tp[0])}. Có thể bán 1/3–1/2, phần còn lại giữ tiếp.${plTxt}${wait}` });
+    }
+    if (st.floor && p <= st.floor) out.push({ k: 'drop', tone: 'dn', title: `${h.s}: giảm sàn`, body: `Giá ${f(p)} đang nằm sàn. Đừng bán hoảng loạn ở giá sàn nếu chưa thủng điểm dừng; nếu đã thủng, ưu tiên giữ kỷ luật.${plTxt}` });
+    else if ((chg15 != null && chg15 <= -3) || st.pct <= -5) out.push({ k: 'drop', tone: 'dn', title: `${h.s}: rơi mạnh bất ngờ`, body: `Giá ${f(p)}, ${chg15 != null && chg15 <= -3 ? `giảm ${Math.abs(chg15).toFixed(1)}% chỉ trong 15 phút` : `giảm ${Math.abs(st.pct).toFixed(1)}% trong phiên`}. Xem tin tức và điểm dừng${h.stop ? ` (${f(h.stop)})` : ''} để quyết định.${plTxt}` });
+    if (st.ceil && p >= st.ceil && (pl == null || pl > 0)) out.push({ k: 'ceil', tone: 'up', title: `${h.s}: tăng trần`, body: `Giá ${f(p)} chạm trần. Nếu lãi đã tốt có thể chốt một phần; nếu dư mua trần lớn thì giữ tiếp.${plTxt}${wait}` });
+    else if (((chg15 != null && chg15 >= 3) || st.pct >= 5) && (pl == null || pl > 0)) out.push({ k: 'spike', tone: 'up', title: `${h.s}: tăng mạnh bất ngờ`, body: `Giá ${f(p)}, ${chg15 != null && chg15 >= 3 ? `tăng ${chg15.toFixed(1)}% trong 15 phút` : `tăng ${st.pct.toFixed(1)}% trong phiên`}. Cân nhắc chốt lời một phần hoặc nâng điểm dừng.${plTxt}${wait}` });
+    return out;
+  }
+
+  const api = { sma, ema, rsi, macd, bollinger, atr, analyze, plan, tickOf, cmf, obvTrend, weekly, simPlan, songScore, TIERS, REG, regIdx, regimeSeries, SB, sbIdx, stockScoreSeries, stats, ringPush, ringChg, sessMin, paceOf, holdEvents };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.TA = api;
 })(this);

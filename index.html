@@ -172,6 +172,7 @@ h2{font-size:16px;margin:18px 0 10px;font-weight:700}
 @media(max-width:600px){.status #stxt{display:none}}
 #toasts{position:fixed;top:70px;right:14px;z-index:95;display:flex;flex-direction:column;gap:8px;width:min(340px,calc(100vw - 28px))}
 .toast{background:#13233a;border:1px solid var(--acc);border-radius:10px;padding:10px 14px;box-shadow:0 10px 30px rgba(0,0,0,.5);animation:slide .25s ease-out;cursor:pointer}
+.sig{display:grid;grid-template-columns:22px minmax(0,1fr);gap:6px;align-items:start;margin:8px 0;font-size:14px;cursor:pointer}.sig input{margin-top:3px;width:17px;height:17px;accent-color:var(--acc)}.sig .mut{font-size:12.5px}
 .toast b{display:block}.toast.dn{border-color:var(--dn);background:#2a1418}.toast.up{border-color:var(--up);background:#0f2a1c}
 textarea{width:100%;min-height:90px;background:var(--bg);border:1px solid var(--ln);border-radius:8px;color:var(--ink);padding:10px;font:13px/1.4 ui-monospace,monospace}
 </style>
@@ -208,7 +209,12 @@ textarea{width:100%;min-height:90px;background:var(--bg);border:1px solid var(--
     <div class="card" style="margin-top:12px" id="pfLedger"></div>
     <div class="tops" style="margin-top:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr))">
       <div class="card"><h3>Tỷ trọng theo ngành</h3><div id="pfSec"><span class="mut">Chưa có mã nào.</span></div></div>
-      <div class="card"><h3>Cảnh báo giá <button class="del" id="notifBtn" style="float:right">Bật thông báo trình duyệt</button></h3>
+      <div class="card"><h3>Cảnh báo tự động</h3>
+        <label class="sig"><input type="checkbox" id="sigHold"><span><b>Cảnh báo bán cho mã đang giữ</b><br><span class="mut">Thủng điểm cắt lỗ, sắp chạm điểm dừng, chạm mục tiêu chốt lời, hồi lên mức bán bớt, rơi hoặc tăng mạnh bất ngờ (±3% trong 15 phút), sàn/trần.</span></span></label>
+        <label class="sig"><input type="checkbox" id="sigBuy"><span><b>Báo mua khi có mã đang chạy</b><br><span class="mut">Mã đã qua bộ lọc vượt đỉnh kèm khối lượng lớn, mã về đúng vùng mua, hoặc mã thanh khoản tốt tăng nhanh kèm khối lượng gấp 1,5 lần bình thường.</span></span></label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 4px"><button class="btn" id="wpBtn" type="button">Bật thông báo về điện thoại</button><button class="del" id="wpTest" type="button" hidden>Gửi thử</button></div>
+        <div class="mut" id="wpMsg" style="font-size:13px"></div>
+        <h3 style="margin-top:14px">Cảnh báo giá tự đặt</h3>
         <form class="pfadd" id="alForm" style="margin-bottom:8px">
           <input id="alS" placeholder="Mã" maxlength="10" autocomplete="off" required style="width:90px;text-transform:uppercase">
           <select id="alT"><option value="up">Giá ≥</option><option value="down">Giá ≤</option><option value="pup">Tăng ≥ %</option><option value="pdn">Giảm ≥ %</option></select>
@@ -216,7 +222,7 @@ textarea{width:100%;min-height:90px;background:var(--bg);border:1px solid var(--
           <button class="btn" type="submit">Đặt</button>
         </form>
         <ul class="nl" id="alList"></ul>
-        <div class="note">Cảnh báo chạy khi trang web đang mở (trên máy tính hoặc điện thoại). Ngoài ra web tự cảnh báo khi mã trong danh mục thủng điểm cắt lỗ.</div>
+        <div class="note">Khi trang đang mở: hiện thông báo ngay trên trang kèm tiếng chuông. Khi đã bật “thông báo về điện thoại”: máy chủ Sóng theo dõi liên tục trong giờ giao dịch và gửi thông báo về máy kể cả khi đã đóng web. Mỗi cảnh báo chỉ gửi 1 lần/ngày cho mỗi mã. Đây là cảnh báo theo kế hoạch kỹ thuật, quyết định mua bán vẫn là của Anh/chị.</div>
       </div>
     </div>
     <details class="card" style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">Sao lưu / chuyển danh mục, sổ giao dịch, cảnh báo và danh sách theo dõi sang máy khác</summary>
@@ -249,6 +255,7 @@ textarea{width:100%;min-height:90px;background:var(--bg);border:1px solid var(--
       <div class="seg" id="clsEx"><button data-ex="ALL" class="on">Cả 3 sàn</button><button data-ex="HOSE">HOSE</button><button data-ex="HNX">HNX</button><button data-ex="UPCOM">UPCoM</button></div>
       <select id="clsSec" aria-label="Lọc theo ngành"><option value="">Mọi ngành</option></select>
     </div>
+    <div class="card" id="radarBox" style="margin-bottom:12px"><h3>⚡ Radar hôm nay: mã đang chạy <span class="mut" style="font-weight:400" id="radarMsg"></span></h3><ul class="nl" id="radarList"><li class="mut">Đang tải…</li></ul></div>
     <div class="ctx" id="clsCtx">Đang phân loại khoảng 250 mã thanh khoản cao (lần đầu mất khoảng 30–60 giây)…</div>
     <div class="cls" id="clsCols"></div>
     <div class="card" style="margin-top:12px" id="clsAvoid"></div>
@@ -768,6 +775,7 @@ function connect() {
       onBoard({ ...d, stocks: [...m.values()] });
     } catch (err) { console.error(err); }
   });
+  es.addEventListener('radar', e => { try { onRadar(JSON.parse(e.data)); } catch (err) { console.error(err); } });
   es.addEventListener('err', e => { try { setStatus('err', 'Lỗi nguồn: ' + JSON.parse(e.data).message); } catch {} });
   es.onerror = () => setStatus('err', 'Mất kết nối máy chủ, đang thử lại…');
 }
@@ -1445,7 +1453,7 @@ function replay() {
   PF.real = real; PF.fees = fees; PF.cash = cash; PF.cashSet = cashSet; PF.dep = dep; PF.wd = wd;
   store.set('port', PF.list);
 }
-const pfSave = () => { store.set('tx', PF.tx); replay(); };
+const pfSave = () => { store.set('tx', PF.tx); replay(); try { wpSync(); } catch {} };
 replay();
 const today = () => { const d = new Date(Date.now() + 7 * 3600e3); return d.toISOString().slice(0, 10); };
 function bizDays(a, b) { let n = 0; const d = new Date(a + 'T00:00:00Z'), e = new Date(b + 'T00:00:00Z'); while (d < e) { d.setUTCDate(d.getUTCDate() + 1); const w = d.getUTCDay(); if (w && w !== 6) n++; } return n; }
@@ -1604,11 +1612,14 @@ function renderPF() {
   $('#pfJson').value = JSON.stringify({ port: PF.list, tx: PF.tx.map(({ _pnl, _avg, _over, _pct, _cash, _diff, ...t }) => t), fee: PF.fee, alerts: AL.list, watchlists: S.wls });
 }
 function pfStopCheck() {
+  if (!SIG.hold || !S.board || !S.board.session) return;
+  const now = Date.now(), m = vnMinC();
   for (const h of PF.list) {
-    const s = S.map.get(h.s), m = PF.meta[h.s], k = h.s + today();
-    const stp = m && m.pl && m.pl.hold && m.pl.hold.stop;
-    if (!s || !(s.last > 0) || !stp || PF.warned[k]) continue;
-    if (s.last < stp) { PF.warned[k] = 1; notify(`${h.s} thủng điểm dừng`, `Giá ${P(s.last)} < điểm dừng ${stp.toFixed(2)}`, 'dn', h.s); }
+    const s = S.map.get(h.s); if (!s || !(s.last > 0)) continue;
+    let r = RING.get(h.s); if (!r) RING.set(h.s, r = []); TA.ringPush(r, now, s.last);
+    const H = PF.meta[h.s] && PF.meta[h.s].pl && PF.meta[h.s].pl.hold; if (!H) continue;
+    const hp = { s: h.s, cost: h.p, stop: H.stop, tp: H.takeProfit, t2: H.t2, mode: H.mode, act: H.action };
+    for (const e of TA.holdEvents(hp, s, TA.ringChg(r, now, 15), m)) if (warnedOnce(h.s + ':' + e.k)) notify(e.title, e.body, e.tone, h.s);
   }
 }
 let pfSide = 'B';
@@ -1661,7 +1672,7 @@ $('#pfImport').addEventListener('click', () => {
 /* ---- cảnh báo giá ---- */
 const ALT = { up: 'Giá ≥', down: 'Giá ≤', pup: 'Tăng ≥', pdn: 'Giảm ≥' };
 const AL = { list: store.get('alerts', []) };
-const alSave = () => store.set('alerts', AL.list);
+const alSave = () => { store.set('alerts', AL.list); try { wpSync(); } catch {} };
 const alTxt = a => `${a.s} ${ALT[a.t]} ${a.t === 'pup' || a.t === 'pdn' ? a.v + '%' : (+a.v).toFixed(2)}`;
 function alAdd(sym, t, v) {
   sym = sym.trim().toUpperCase(); v = +v;
@@ -1672,8 +1683,6 @@ function alAdd(sym, t, v) {
 }
 function renderAlerts() {
   $('#alList').innerHTML = AL.list.length ? AL.list.map(a => `<li style="grid-template-columns:minmax(0,1fr) auto"><div><b class="sy" data-s="${esc(a.s)}" style="cursor:pointer">${esc(alTxt(a))}</b><br><span class="src">${a.on ? 'Đang theo dõi' : `Đã kích hoạt lúc ${new Date(a.hit).toLocaleString('vi-VN')} (giá ${P(a.px)})`}</span></div><div>${a.on ? '' : `<button class="del" data-re="${a.id}">Bật lại</button> `}<button class="del" data-rm="${a.id}">Xoá</button></div></li>`).join('') : '<li class="mut">Chưa có cảnh báo nào.</li>';
-  const nb = $('#notifBtn');
-  if (!('Notification' in window)) nb.hidden = true; else if (Notification.permission === 'granted') { nb.textContent = 'Thông báo: đã bật'; nb.disabled = true; }
 }
 let actx = null;
 function beep(up) {
@@ -1689,7 +1698,14 @@ function notify(title, body, tone, sym) {
   t.addEventListener('click', () => { t.remove(); if (sym) openDetail(sym); });
   $('#toasts').prepend(t); setTimeout(() => t.remove(), innerWidth < 600 ? 10000 : 20000);
   beep(tone === 'up');
-  try { if ('Notification' in window && Notification.permission === 'granted') new Notification('Sóng: ' + title, { body }); } catch {}
+  sysNotify(title, body, sym);
+}
+function sysNotify(title, body, sym) {
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  if (typeof WP !== 'undefined' && WP.on) return;                  // máy này đã nhận thông báo đẩy từ máy chủ, tránh báo trùng
+  const opt = { body, icon: 'icon-192.png', data: { s: sym || '' } };
+  if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.ready.then(r => r.showNotification('Sóng: ' + title, opt)).catch(() => {});
+  else try { new Notification('Sóng: ' + title, opt); } catch {}
 }
 function checkAlerts() {
   let ch = false;
@@ -1707,11 +1723,104 @@ $('#alList').addEventListener('click', e => {
   else if (re) { const a = AL.list.find(a => String(a.id) === re.dataset.re); if (a) { a.on = true; delete a.hit; alSave(); renderAlerts(); } }
   else if (sy) openDetail(sy.dataset.s);
 });
-$('#notifBtn').addEventListener('click', async () => { try { await Notification.requestPermission(); } catch {} renderAlerts(); });
 $('#dPfForm').addEventListener('submit', e => { e.preventDefault(); $('#dPfMsg').textContent = pfAdd(D.sym, $('#dPfQ').value, $('#dPfP').value); loadPlan(D.sym); });
 $('#dPfSell').addEventListener('click', () => { const h = PF.list.find(x => x.s === D.sym); if (!$('#dPfQ').value && h) $('#dPfQ').value = h.q; $('#dPfMsg').textContent = pfAdd(D.sym, $('#dPfQ').value, $('#dPfP').value, '', 'S'); loadPlan(D.sym); });
 $('#dAlForm').addEventListener('submit', e => { e.preventDefault(); $('#dPfMsg').textContent = alAdd(D.sym, $('#dAlT').value, $('#dAlV').value); });
 setInterval(() => { if (PF.list.length) pfLoadMeta(); }, 5 * 60e3);
+
+/* ---- cảnh báo tự động: bán cho danh mục, báo mua mã đang chạy, thông báo đẩy về điện thoại ---- */
+const SIG = Object.assign({ hold: true, buy: true }, store.get('sig', {}));
+const vnMinC = () => { const d = new Date(Date.now() + 7 * 3600e3); return d.getUTCHours() * 60 + d.getUTCMinutes(); };
+const RING = new Map();
+let WARN = store.get('warned', { d: '', k: {} });
+function warnedOnce(key) { const d = today(); if (WARN.d !== d) WARN = { d, k: {} }; if (WARN.k[key]) return false; WARN.k[key] = 1; store.set('warned', WARN); return true; }
+$('#sigHold').checked = SIG.hold; $('#sigBuy').checked = SIG.buy;
+$('#sigHold').addEventListener('change', e => { SIG.hold = e.target.checked; store.set('sig', SIG); wpSync(); });
+$('#sigBuy').addEventListener('change', e => { SIG.buy = e.target.checked; store.set('sig', SIG); wpSync(); });
+
+const RAD = { list: [] };
+function renderRadar() {
+  const el = $('#radarList'); if (!el) return;
+  $('#radarMsg').textContent = RAD.list.length ? `· ${RAD.list.length} tín hiệu · bấm vào mã để xem kế hoạch` : '';
+  el.innerHTML = RAD.list.length ? RAD.list.slice(0, 30).map(e => `<li style="grid-template-columns:minmax(0,1fr) auto"><div><b class="sy up" data-s="${esc(e.s)}" style="cursor:pointer">${esc(e.title)}</b><br><span style="font-size:13px">${esc(e.body)}</span></div><span class="src">${new Date(e.t).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</span></li>`).join('')
+    : `<li class="mut">${S.board && S.board.session ? 'Chưa có mã nào bứt phá. Sóng quét bảng giá liên tục trong phiên và sẽ báo ngay khi có mã vượt đỉnh, về vùng mua hoặc tăng nhanh kèm khối lượng lớn.' : 'Radar chạy trong giờ giao dịch (từ 9:15 đến 14:45). Hiện chưa có tín hiệu nào hôm nay.'}</li>`;
+}
+function onRadar(e) {
+  if (RAD.list.some(x => x.id === e.id)) return;
+  RAD.list.unshift(e); renderRadar();
+  if (SIG.buy) notify('⚡ ' + e.title, e.body, 'up', e.s);
+}
+function loadRadar() { fetch('/api/radar').then(r => r.json()).then(j => { RAD.list = j.list || []; renderRadar(); }).catch(() => renderRadar()); }
+loadRadar();
+$('#radarList').addEventListener('click', e => { const sy = e.target.closest('[data-s]'); if (sy) openDetail(sy.dataset.s); });
+
+// Thông báo đẩy (Web Push): máy chủ theo dõi và gửi về máy kể cả khi đã đóng web
+const WP = { on: store.get('wpOn', false) };
+const u8 = b => { const s = atob(b.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((b.length + 3) % 4)); return Uint8Array.from(s, c => c.charCodeAt(0)); };
+const wpSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && location.protocol === 'https:';
+const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const wpCfg = () => ({ buy: SIG.buy, holdOn: SIG.hold, hold: PF.list.map(h => ({ s: h.s, q: h.q, p: h.p, d: h.d })), alerts: AL.list.filter(a => a.on).map(a => ({ id: a.id, s: a.s, t: a.t, v: a.v })) });
+const postJ = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json());
+function wpRender(msg) {
+  const b = $('#wpBtn'), t = $('#wpTest'), m = $('#wpMsg');
+  b.textContent = WP.on ? 'Tắt thông báo về máy này' : 'Bật thông báo về điện thoại';
+  b.className = WP.on ? 'del' : 'btn'; t.hidden = !WP.on;
+  if (msg != null) { m.textContent = msg; return; }
+  if (WP.on) m.textContent = '✓ Đã bật: máy này nhận thông báo kể cả khi đã đóng web (trong giờ giao dịch).';
+  else if (!wpSupported()) m.textContent = isIOS ? 'Trên iPhone/iPad: mở bằng Safari, bấm nút Chia sẻ → “Thêm vào MH chính”, rồi mở Sóng từ biểu tượng ngoài màn hình để bật thông báo.' : 'Trình duyệt này chưa hỗ trợ thông báo đẩy. Cảnh báo vẫn hiện ngay trên trang khi đang mở web.';
+  else if (Notification.permission === 'denied') m.textContent = 'Thông báo đang bị chặn. Vào cài đặt trình duyệt → Quyền của trang web → Thông báo → Cho phép, rồi bấm lại nút.';
+  else m.textContent = 'Chưa bật: cảnh báo chỉ hiện khi đang mở web. Bấm nút để nhận thông báo cả khi đã đóng web.';
+}
+async function wpSubscribe() {
+  const reg = await navigator.serviceWorker.ready;
+  const { key } = await fetch('/api/push/key').then(r => r.json());
+  let sub = await reg.pushManager.getSubscription();
+  if (sub && store.get('wpKey', '') !== key) { await sub.unsubscribe().catch(() => {}); sub = null; }
+  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: u8(key) });
+  const r = await postJ('/api/push/sub', { sub: sub.toJSON(), ...wpCfg() });
+  if (!r.ok) throw new Error(r.error || 'không đăng ký được');
+  store.set('wpKey', key); WP.on = true; store.set('wpOn', true);
+  return sub;
+}
+async function wpEnable() {
+  if (isIOS && !isStandalone()) return wpRender('Trên iPhone/iPad: bấm nút Chia sẻ (ô vuông có mũi tên) → “Thêm vào MH chính”. Sau đó mở Sóng từ biểu tượng ngoài màn hình và bấm lại nút này.');
+  if (!wpSupported()) return wpRender();
+  wpRender('Đang bật…');
+  const perm = await Notification.requestPermission().catch(() => 'denied');
+  if (perm !== 'granted') { WP.on = false; return wpRender(); }
+  try {
+    const sub = await wpSubscribe();
+    const t = await postJ('/api/push/test', { endpoint: sub.endpoint }).catch(() => ({}));
+    wpRender(t.ok ? '✓ Đã bật và gửi thử 1 thông báo. Từ giờ Sóng báo về máy này kể cả khi đã đóng web.' : '✓ Đã bật. (Gửi thử chưa thành công, Sóng vẫn sẽ thử lại khi có cảnh báo.)');
+  } catch (e) { WP.on = false; store.set('wpOn', false); wpRender('Chưa bật được: ' + e.message); }
+}
+async function wpDisable() {
+  try { const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription(); if (sub) { await postJ('/api/push/unsub', { endpoint: sub.endpoint }).catch(() => {}); await sub.unsubscribe(); } } catch {}
+  WP.on = false; store.set('wpOn', false); wpRender('Đã tắt thông báo về máy này. Cảnh báo vẫn hiện trên trang khi đang mở web.');
+}
+let wpT = null;
+function wpSync() {
+  if (!WP.on || !wpSupported()) return;
+  clearTimeout(wpT);
+  wpT = setTimeout(async () => {
+    try {
+      if (Notification.permission !== 'granted') { WP.on = false; store.set('wpOn', false); return wpRender(); }
+      const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription();
+      if (!sub) { await wpSubscribe(); return; }
+      const r = await postJ('/api/push/cfg', { endpoint: sub.endpoint, ...wpCfg() });
+      if (r.known === false || (r.key && r.key !== store.get('wpKey', ''))) await wpSubscribe();   // máy chủ mất dữ liệu hoặc đổi khoá: đăng ký lại
+    } catch {}
+  }, 1500);
+}
+$('#wpBtn').addEventListener('click', () => WP.on ? wpDisable() : wpEnable());
+$('#wpTest').addEventListener('click', async () => {
+  try { const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription(); if (!sub) return wpSync();
+    const r = await postJ('/api/push/test', { endpoint: sub.endpoint }); wpRender(r.ok ? '✓ Đã gửi thử, chị xem thông báo trên máy nhé.' : 'Gửi thử chưa được, Sóng đang đăng ký lại…'); if (!r.ok) wpSync(); } catch (e) { wpRender('Lỗi: ' + e.message); }
+});
+wpRender(); wpSync();
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.open) openDetail(e.data.open); });
+{ const op = new URLSearchParams(location.search).get('open'); if (op) { const go = () => S.map.size ? openDetail(op.toUpperCase().replace(/[^A-Z0-9]/g, '')) : setTimeout(go, 500); setTimeout(go, 300); history.replaceState(null, '', location.pathname + location.hash); } }
 
 /* ---- tài khoản & đồng bộ ---- */
 const AUTH = { tok: store.get('auth', null), base: store.get('syncBase', 0), dirty: false, timer: null, last: 0, mode: '' };
