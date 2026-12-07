@@ -204,6 +204,86 @@
     };
   }
 
-  const api = { sma, ema, rsi, macd, bollinger, atr, analyze, plan, tickOf, REG, regIdx, regimeSeries, SB, sbIdx, stockScoreSeries, stats };
+  /* ---- Dòng tiền: Chaikin Money Flow & độ dốc OBV ---- */
+  function cmf(bars, n = 20) {
+    const i = bars.length - 1; if (i < n) return null;
+    let mfv = 0, v = 0;
+    for (let k = i - n + 1; k <= i; k++) { const b = bars[k], r = b.h - b.l; mfv += (r > 0 ? ((b.c - b.l) - (b.h - b.c)) / r : 0) * b.v; v += b.v; }
+    return v ? mfv / v : null;
+  }
+  function obvTrend(bars, n = 20) {
+    const i = bars.length - 1; if (i < n + 1) return null;
+    let o = 0, sv = 0; const arr = [0];
+    for (let k = 1; k <= i; k++) { o += Math.sign(bars[k].c - bars[k - 1].c) * bars[k].v; arr.push(o); }
+    for (let k = i - n + 1; k <= i; k++) sv += bars[k].v;
+    return sv ? (arr[i] - arr[i - n]) / sv : null;           // −1..1: tỷ lệ khối lượng nghiêng về phiên tăng
+  }
+  /* ---- Xu hướng khung tuần: MA10 tuần & MA30 tuần ---- */
+  function weekly(bars) {
+    const wk = new Map();
+    for (const b of bars) { const d = new Date(b.t * 1000 + 7 * 3600e3); d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7); wk.set(d.toISOString().slice(0, 10), b.c); }
+    const c = [...wk.values()], i = c.length - 1; if (i < 12) return null;
+    const m10 = sma(c, 10)[i], m30 = c.length >= 30 ? sma(c, 30)[i] : null, m10p = sma(c, 10)[i - 2];
+    const up = c[i] > m10 && (m30 == null ? m10 > m10p : m10 > m30), down = c[i] < m10 && (m30 == null ? m10 < m10p : m10 < m30);
+    return { up, down, label: up ? 'Tăng' : down ? 'Giảm' : 'Đi ngang', ma10: m10, ma30: m30, weeks: c.length };
+  }
+  /* ---- Mô phỏng lịch sử của chính mã này: mua ở giá đóng cửa, chốt lời +up / cắt lỗ −dn, tối đa H phiên.
+     Chỉ được bán từ phiên T+2. Nếu cùng phiên chạm cả hai mức thì tính là lỗ (thận trọng). ---- */
+  function simPlan(bars, up, dn, H = 20, sameTrend = null) {
+    const n = bars.length, c = bars.map(b => b.c), m20 = sma(c, 20), m50 = sma(c, 50);
+    const st = i => m50[i] == null ? null : c[i] > m20[i] && m20[i] > m50[i] ? 'up' : c[i] < m20[i] && m20[i] < m50[i] ? 'down' : 'side';
+    const run = cond => {
+      const rets = [];
+      for (let i = Math.max(60, n - 420); i < n - 3; i++) {
+        if (cond && st(i) !== cond) continue;
+        const e = c[i], tp = e * (1 + up), sl = e * (1 - dn); let r = null;
+        for (let j = i + 2; j <= Math.min(i + H, n - 1); j++) { if (bars[j].l <= sl) { r = -dn; break; } if (bars[j].h >= tp) { r = up; break; } }
+        if (r === null) { if (i + H > n - 1) continue; r = c[i + H] / e - 1; }
+        rets.push(r);
+      }
+      return rets;
+    };
+    let rets = sameTrend ? run(sameTrend) : [], scope = 'cùng xu hướng';
+    if (rets.length < 30) { rets = run(null); scope = 'mọi phiên'; }
+    if (!rets.length) return null;
+    return { n: rets.length, win: rets.filter(x => x > 0).length / rets.length * 100, exp: rets.reduce((a, b) => a + b, 0) / rets.length * 100, scope };
+  }
+  /* ---- Điểm Sóng 0–100 ---- */
+  const TIERS = [[75, 'Mua', 2], [62, 'Mua thăm dò / tích luỹ', 1], [48, 'Theo dõi', 0], [35, 'Thận trọng / giảm tỷ trọng', -1], [-1, 'Tránh / bán', -2]];
+  function songScore(o) {
+    const p = o.plan, cl = (x, a, b) => Math.max(a, Math.min(b, x)), parts = [];
+    // 1. Xu hướng (25)
+    let tr = 0; if (p) { if (p.price > p.ma20) tr += 7; if (p.ma20 > p.ma50) tr += 6; if (p.price > p.ma50) tr += 6; }
+    if (o.wk && o.wk.up) tr += 6; else if (o.wk && !o.wk.down) tr += 3;
+    parts.push({ k: 'Xu hướng ngày & tuần', v: tr, max: 25 });
+    // 2. Động lượng & sức mạnh tương đối (20)
+    let mo = o.rs20 == null ? 6 : cl((o.rs20 + 10) / 20, 0, 1) * 12;
+    if (o.macdHist != null && o.macdHist > 0) mo += 4;
+    if (p && p.rsi != null) mo += p.rsi >= 45 && p.rsi <= 70 ? 4 : p.rsi > 75 || p.rsi < 35 ? 0 : 2;
+    parts.push({ k: 'Động lượng & sức mạnh so với VN-Index', v: mo, max: 20 });
+    // 3. Dòng tiền (15)
+    let mf = o.cmf == null ? 5 : cl((o.cmf + 0.2) / 0.4, 0, 1) * 10; if (o.obv != null) mf += o.obv > 0.05 ? 5 : o.obv > -0.05 ? 2.5 : 0;
+    parts.push({ k: 'Dòng tiền (CMF, OBV)', v: mf, max: 15 });
+    // 4. Bối cảnh thị trường & ngành (20)
+    const cx = (o.mreg == null ? 5 : o.mreg * 2.5) + ({ lead: 10, improve: 7, weak: 4, lag: 0 }[o.quad] ?? 5);
+    parts.push({ k: 'Thị trường & ngành', v: cx, max: 20 });
+    // 5. Chất lượng kế hoạch (10)
+    let pq = o.sim ? cl((o.sim.win - 35) / 30, 0, 1) * 6 : 3; const rr = p && p.pull ? p.pull.rr : null; pq += rr == null ? 1 : rr >= 2 ? 4 : rr >= 1.5 ? 2 : 0;
+    parts.push({ k: 'Kế hoạch: xác suất lịch sử & lãi/rủi ro', v: pq, max: 10 });
+    // 6. Cơ bản (10)
+    let fu = 5;
+    if (o.pe != null || o.pb != null) {
+      const pe = o.pe, pb = o.pb;
+      const a = pe == null ? 2.5 : pe <= 0 ? 0 : pe <= 12 ? 5 : pe <= 20 ? 4 : pe <= 30 ? 2 : 1;
+      const b = pb == null ? 2.5 : pb < 1.5 ? 5 : pb < 3 ? 3 : pb < 5 ? 1.5 : 0;
+      fu = a + b;
+    }
+    parts.push({ k: 'Định giá cơ bản (P/E, P/B)', v: fu, max: 10 });
+    const total = Math.round(parts.reduce((s, x) => s + x.v, 0));
+    const t = TIERS.find(x => total >= x[0]);
+    return { total, tier: t[1], tone: t[2], parts: parts.map(x => ({ ...x, v: Math.round(x.v * 10) / 10 })) };
+  }
+
+  const api = { sma, ema, rsi, macd, bollinger, atr, analyze, plan, tickOf, cmf, obvTrend, weekly, simPlan, songScore, TIERS, REG, regIdx, regimeSeries, SB, sbIdx, stockScoreSeries, stats };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.TA = api;
 })(this);

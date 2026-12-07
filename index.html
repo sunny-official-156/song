@@ -220,7 +220,7 @@ textarea{width:100%;min-height:90px;background:var(--bg);border:1px solid var(--
     <div class="ctx" id="clsCtx">Đang phân loại khoảng 250 mã thanh khoản cao (lần đầu mất khoảng 30–60 giây)…</div>
     <div class="cls" id="clsCols"></div>
     <div class="card" style="margin-top:12px" id="clsAvoid"></div>
-    <div class="note">Cách phân loại: dùng xu hướng (MA20/MA50), điểm kỹ thuật, sức mạnh so với VN-Index 20 phiên, RSI, vị trí so với vùng mua/kháng cự, khối lượng, nhóm ngành và kết quả kiểm định. Trong mỗi nhóm, mã đứng trên là mã hội đủ nhiều yếu tố tốt hơn. Cập nhật mỗi 5 phút trong giờ giao dịch. Chỉ để tham khảo, không phải khuyến nghị đầu tư.</div>
+    <div class="note">Ô màu cạnh mã là Điểm Sóng (0–100), trong mỗi nhóm mã điểm cao xếp trước. Chỉ xét các mã có giá trị giao dịch trung bình 20 phiên từ 3 tỷ trở lên. Cách phân loại: dùng xu hướng (MA20/MA50), điểm kỹ thuật, sức mạnh so với VN-Index 20 phiên, RSI, vị trí so với vùng mua/kháng cự, khối lượng, nhóm ngành và kết quả kiểm định. Trong mỗi nhóm, mã đứng trên là mã hội đủ nhiều yếu tố tốt hơn. Cập nhật mỗi 5 phút trong giờ giao dịch. Chỉ để tham khảo, không phải khuyến nghị đầu tư.</div>
   </div>
 </section>
 <section id="v-market" class="view">
@@ -366,7 +366,7 @@ textarea{width:100%;min-height:90px;background:var(--bg);border:1px solid var(--
 </main>
 
 <style>
-#dw{position:fixed;inset:0 0 0 auto;width:min(1100px,100vw);background:var(--bg);border-left:1px solid var(--ln);z-index:50;overflow-y:auto;box-shadow:-20px 0 60px rgba(0,0,0,.6);animation:slide .25s ease-out}
+#dw{overflow-x:hidden;position:fixed;inset:0 0 0 auto;width:min(1100px,100vw);background:var(--bg);border-left:1px solid var(--ln);z-index:50;overflow-y:auto;box-shadow:-20px 0 60px rgba(0,0,0,.6);animation:slide .25s ease-out}
 @keyframes slide{from{transform:translateX(40px);opacity:0}}
 #scrim{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:40}
 .dh{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;padding:14px 18px;border-bottom:1px solid var(--ln);position:sticky;top:0;background:var(--bg);z-index:2}
@@ -399,6 +399,12 @@ textarea{width:100%;min-height:90px;background:var(--bg);border:1px solid var(--
 .plan b{font-size:15px}.lvl{display:inline-block;padding:2px 8px;border-radius:6px;margin:2px 4px 2px 0;font-size:12px;background:var(--pn2)}
 .act{border-radius:10px;padding:10px 12px;margin:8px 0}.act>b{font-size:17px;display:block}.act.t1{background:rgba(30,212,124,.12)}.act.t0{background:rgba(243,200,69,.12)}.act.t-1,.act.t-2{background:rgba(255,79,95,.13)}
 .act ul{margin:6px 0 0;padding-left:18px}
+.score{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 18px;align-items:center;margin:4px 0 12px;padding:12px;border-radius:10px;background:var(--pn2)}
+.score .big{font-size:44px;font-weight:800;line-height:1;text-align:center}.score .big small{display:block;font-size:12px;font-weight:600;color:var(--mut);margin-top:4px}
+.sp{display:grid;grid-template-columns:minmax(0,1fr) 110px 42px;gap:8px;align-items:center;font-size:12px;margin:3px 0}
+.sp div{height:7px;background:var(--bg);border-radius:4px;overflow:hidden}.sp i{display:block;height:100%}
+.sbadge{display:inline-block;min-width:34px;text-align:center;border-radius:6px;padding:1px 6px;font-weight:800;font-size:12px;color:#05070a}
+@media(max-width:600px){.score{grid-template-columns:1fr}.sp{grid-template-columns:minmax(0,1fr) 70px 38px}}
 </style>
 <div id="toasts" aria-live="polite"></div>
 <div id="wlPop" hidden></div>
@@ -864,6 +870,7 @@ const SC = [
   { k: 'm20', h: 'so MA20', v: r => r.ma20 ? `<span class="${sg(r.price - r.ma20)}">${pc((r.price / r.ma20 - 1) * 100)}</span>` : '—', sv: r => r.ma20 ? r.price / r.ma20 : 0 },
   { k: 'm50', h: 'so MA50', v: r => r.ma50 ? `<span class="${sg(r.price - r.ma50)}">${pc((r.price / r.ma50 - 1) * 100)}</span>` : '—', sv: r => r.ma50 ? r.price / r.ma50 : 0 },
   { k: 'volRatio', h: 'KL/TB20', v: r => r.volRatio == null ? '—' : `<span class="${r.volRatio >= 2 ? 'rf' : ''}">×${r.volRatio.toFixed(1)}</span>` },
+  { k: 'sscore', h: 'Điểm Sóng', v: r => sbadge(r.sscore) },
   { k: 'exp5', h: 'Kỳ vọng 5p', v: r => r.exp5 == null ? '<span class="mut">—</span>' : `<span class="${sg(r.exp5)}" title="Lãi TB khi kiểm định tổ hợp này, thắng ${r.win5.toFixed(0)}%">${pc(r.exp5)}</span>` },
   { k: 'rs20', h: 'RS 20p', v: r => r.rs20 == null ? '—' : `<span class="${sg(r.rs20)}">${r.rs20 > 0 ? '+' : ''}${r.rs20.toFixed(1)}</span>` },
   { k: 'sig', h: 'Tín hiệu', v: r => r.signals.map(x => `<span class="tag ${x.pos > 0 ? 'p' : 'n'}">${esc(x.t)}</span>`).join('') || '<span class="mut">—</span>', sv: r => r.signals.length },
@@ -1010,9 +1017,9 @@ async function loadStockStat(sym) {
         ['RS 20 phiên', r.rs20 == null ? '—' : (r.rs20 > 0 ? '+' : '') + r.rs20.toFixed(1) + ' đ%', sg(r.rs20)], ['RS 60 phiên', r.rs60 == null ? '—' : (r.rs60 > 0 ? '+' : '') + r.rs60.toFixed(1) + ' đ%', sg(r.rs60)],
         ['Beta', r.beta == null ? '—' : r.beta.toFixed(2)], ['Tương quan', r.corr == null ? '—' : r.corr.toFixed(2)],
         ['Cắt lỗ (2×ATR)', r.stop ? r.stop.toFixed(2) : '—'], ['Rủi ro tới cắt lỗ', sp(r.stopPct), 'dn'], ['ATR 14', r.atr ? r.atr.toFixed(2) : '—']])}</div>
-      <table class="st-tbl"><tr><th>Khi VN-Index…</th>${r.H.map(h => `<th>${esc(sym)} sau ${h} phiên</th>`).join('')}</tr>
+      <div class="scroll"><table class="st-tbl"><tr><th>Khi VN-Index…</th>${r.H.map(h => `<th>${esc(sym)} sau ${h} phiên</th>`).join('')}</tr>
       ${r.byReg.map((row, i) => `<tr class="${i === r.marketRegime ? 'cur' : ''}"><td><span style="color:${RC[i]}">●</span> ${TA.REG[i]}</td>${row.map(cellTxt).join('')}</tr>`).reverse().join('')}
-      <tr><td class="mut">Mọi phiên</td>${r.base.map(cellTxt).join('')}</tr></table>
+      <tr><td class="mut">Mọi phiên</td>${r.base.map(cellTxt).join('')}</tr></table></div>
       <div class="note">RS = mã tăng hơn (+) hoặc kém (−) VN-Index bao nhiêu điểm %. Beta > 1: mã dao động mạnh hơn thị trường. Mỗi ô: tỷ lệ số lần tăng · thay đổi trung bình · số lần, tính trên ${r.sessions} phiên. Chỉ để tham khảo.</div>`;
   } catch (e) { if (sym === D.sym) box.innerHTML = '<h3>Theo xu hướng chung</h3><span class="mut">Không tải được: ' + esc(e.message) + '</span>'; }
 }
@@ -1241,9 +1248,9 @@ function renderCls() {
   $('#clsCtx').className = 'ctx ' + (r.marketIdx == null ? '' : r.marketIdx <= 1 ? 'r' : r.marketIdx === 2 ? 'y' : 'g');
   $('#clsCtx').innerHTML = `<b>Bối cảnh:</b> ${esc(r.note || '')}`;
   $('#clsMsg').textContent = `· ${r.scanned} mã · cập nhật ${new Date(r.t).toLocaleTimeString('vi-VN')}`;
-  const card = x => `<div class="sc" data-s="${esc(x.s)}"><div class="t"><b class="${cl(x, x.last)}">${esc(x.s)}</b><span class="${cl(x, x.last)}">${P(x.last)} <small class="${sg(x.pct)}">${pc(x.pct)}</small></span></div>
+  const card = x => `<div class="sc" data-s="${esc(x.s)}"><div class="t"><b class="${cl(x, x.last)}">${esc(x.s)} ${sbadge(x.sscore)}</b><span class="${cl(x, x.last)}">${P(x.last)} <small class="${sg(x.pct)}">${pc(x.pct)}</small></span></div>
     <div class="l">${esc(x.sec || x.ex)}${x.quadLabel ? ` · <span class="qd ${esc(x.quad || '')}" style="padding:0 6px">${esc(x.quadLabel)}</span>` : ''} · RS ${x.rs20 == null ? '—' : (x.rs20 > 0 ? '+' : '') + x.rs20.toFixed(1)} · RSI ${x.rsi.toFixed(0)}</div>
-    <div class="w">${esc(x.why)}</div>
+    <div class="w">${esc(x.why)}${x.win != null ? ` <span class="mut" style="font-size:12px">· lịch sử thắng ${x.win.toFixed(0)}%</span>` : ''}</div>
     <div class="l">${x.pull ? `Vùng mua <b class="up">${x.pull.lo.toFixed(2)}–${x.pull.hi.toFixed(2)}</b> · Cắt lỗ <b class="dn">${x.pull.stop.toFixed(2)}</b> · Mục tiêu <b class="rf">${x.pull.t1.toFixed(2)}</b>` : ''}${x.brk ? `${x.pull ? '<br>' : ''}Mua khi vượt <b style="color:var(--acc)">${x.brk.entry.toFixed(2)}</b> · cắt lỗ ${x.brk.stop.toFixed(2)}` : ''}</div></div>`;
   $('#clsCols').innerHTML = r.groups.filter(g => g.k !== 'avoid').map(g => {
     const rows = flt(g.rows), n = clsMore[g.k] ? rows.length : 8;
@@ -1258,6 +1265,9 @@ $('#clsSec').addEventListener('change', renderCls);
 setInterval(() => { if (S.view === 'pick') loadCls(); }, 5 * 60e3);
 /* ---- kế hoạch giao dịch ---- */
 const f2 = x => x == null ? '—' : (+x).toFixed(2);
+const scol = v => v >= 75 ? '#1ed47c' : v >= 62 ? '#7fdc9c' : v >= 48 ? '#f3c845' : v >= 35 ? '#ff9a5c' : '#ff4f5f';
+const sbadge = v => v == null ? '<span class="mut">—</span>' : `<span class="sbadge" style="background:${scol(v)}">${v}</span>`;
+const simTxt = sm => sm ? `<br><span class="mut" style="font-size:12px">Lịch sử mã này (${esc(sm.scope)}, ${sm.n} lần): chạm mục tiêu trước cắt lỗ <b style="font-size:12px;color:var(--ink)">${sm.win.toFixed(0)}%</b> · kỳ vọng <b style="font-size:12px" class="${sg(sm.exp)}">${pc(sm.exp)}</b>/lệnh</span>` : '';
 const TONEC = { 1: 'up', 0: 'rf', '-1': 'dn', '-2': 'dn' };
 function holdBox(h) {
   return `<div class="act t${h.tone}"><span class="mut" style="font-size:12px">Khuyến nghị cho mã đang nắm giữ (giá vốn ${f2(h.cost)}, ${h.plp >= 0 ? 'lãi' : 'lỗ'} ${pc(h.plp)})</span>
@@ -1274,16 +1284,20 @@ async function loadPlan(sym) {
     D.plan = r.plan; planLines();
     const pl = r.plan, pu = pl.pull, bk = pl.brk;
     box.innerHTML = `<h3>Kế hoạch giao dịch tham khảo</h3>
+      ${r.score ? `<div class="score"><div class="big" style="color:${scol(r.score.total)}">${r.score.total}<small>Điểm Sóng / 100</small></div>
+        <div><b style="font-size:17px;color:${scol(r.score.total)}">${esc(r.score.tier)}</b>
+        ${r.score.parts.map(p => `<div class="sp"><span>${esc(p.k)}</span><div><i style="width:${(p.v / p.max * 100).toFixed(0)}%;background:${scol(p.v / p.max * 100)}"></i></div><b>${p.v}/${p.max}</b></div>`).join('')}
+        <div class="mut" style="font-size:12px;margin-top:4px">Xu hướng tuần: <b style="font-size:12px;color:var(--ink)">${esc(r.weekly ? r.weekly.label : '—')}</b> · Dòng tiền CMF: <b style="font-size:12px" class="${sg(r.cmf)}">${r.cmf == null ? '—' : r.cmf.toFixed(2)}</b> · OBV: <b style="font-size:12px" class="${sg(r.obv)}">${r.obv == null ? '—' : (r.obv > 0.05 ? 'tích luỹ' : r.obv < -0.05 ? 'phân phối' : 'trung tính')}</b>${r.score.hasFund ? '' : ' · chưa có số liệu P/E, P/B'}</div></div></div>` : ''}
       ${r.hold ? holdBox(r.hold) : ''}
       <div class="vbig ${TONEC[r.buyTone]}" style="font-size:16px">Mua mới: ${esc(r.buyView)} <span class="mut" style="font-size:12px;font-weight:500">· xu hướng ${esc(pl.trendLabel.toLowerCase())}</span></div>
       <table class="plan">
-        ${pu ? `<tr><td>① Mua khi điều chỉnh về</td><td><b class="up">${f2(pu.lo)} – ${f2(pu.hi)}</b> <span class="mut">(${esc(pu.ref)}, cách giá ${pc(pu.dist)})</span><br>Cắt lỗ <b class="dn" style="font-size:13px">${f2(pu.stop)}</b> (−${pu.risk.toFixed(1)}%) · Mục tiêu <b style="font-size:13px" class="rf">${f2(pu.t1)}</b> / <b style="font-size:13px" class="rf">${f2(pu.t2)}</b> · Lãi/rủi ro <b style="font-size:13px">${pu.rr.toFixed(1)}</b></td></tr>` : ''}
-        ${bk ? `<tr><td>② Mua khi vượt</td><td><b style="color:var(--acc)">${f2(bk.entry)}</b> <span class="mut">(${esc(bk.ref)}, cách giá ${pc(bk.dist)})</span> kèm khối lượng ≥ ${V(bk.vol)} CP<br>Cắt lỗ <b class="dn" style="font-size:13px">${f2(bk.stop)}</b> (−${bk.risk.toFixed(1)}%) · Mục tiêu <b style="font-size:13px" class="rf">${f2(bk.t1)}</b> / <b style="font-size:13px" class="rf">${f2(bk.t2)}</b> · Lãi/rủi ro <b style="font-size:13px">${bk.rr.toFixed(1)}</b></td></tr>` : ''}
+        ${pu ? `<tr><td>① Mua khi điều chỉnh về</td><td><b class="up">${f2(pu.lo)} – ${f2(pu.hi)}</b> <span class="mut">(${esc(pu.ref)}, cách giá ${pc(pu.dist)})</span><br>Cắt lỗ <b class="dn" style="font-size:13px">${f2(pu.stop)}</b> (−${pu.risk.toFixed(1)}%) · Mục tiêu <b style="font-size:13px" class="rf">${f2(pu.t1)}</b> / <b style="font-size:13px" class="rf">${f2(pu.t2)}</b> · Lãi/rủi ro <b style="font-size:13px">${pu.rr.toFixed(1)}</b>${simTxt(r.simPull)}</td></tr>` : ''}
+        ${bk ? `<tr><td>② Mua khi vượt</td><td><b style="color:var(--acc)">${f2(bk.entry)}</b> <span class="mut">(${esc(bk.ref)}, cách giá ${pc(bk.dist)})</span> kèm khối lượng ≥ ${V(bk.vol)} CP<br>Cắt lỗ <b class="dn" style="font-size:13px">${f2(bk.stop)}</b> (−${bk.risk.toFixed(1)}%) · Mục tiêu <b style="font-size:13px" class="rf">${f2(bk.t1)}</b> / <b style="font-size:13px" class="rf">${f2(bk.t2)}</b> · Lãi/rủi ro <b style="font-size:13px">${bk.rr.toFixed(1)}</b>${simTxt(r.simBrk)}</td></tr>` : ''}
         <tr><td>Hỗ trợ (vùng mua)</td><td>${pl.supports.map(x => `<span class="lvl up">${f2(x.p)} · ${esc(x.src)}</span>`).join('') || '—'}</td></tr>
         <tr><td>Kháng cự (vùng bán)</td><td>${pl.resistances.map(x => `<span class="lvl dn">${f2(x.p)} · ${esc(x.src)}</span>`).join('') || '<span class="mut">Không có kháng cự gần, giá ở vùng cao nhất</span>'}</td></tr>
       </table>
       <ul style="margin:6px 0 0;padding-left:18px">${pl.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>
-      <div class="note">Các mức được tính tự động từ đỉnh/đáy cũ, MA20/MA50 và biên độ dao động (ATR), có làm tròn theo bước giá. Trên biểu đồ ngày: vạch xanh lá là vùng mua, xanh dương là điểm vượt, đỏ là cắt lỗ, vàng là mục tiêu. Chỉ để tham khảo, không phải khuyến nghị đầu tư.</div>`;
+      <div class="note">Điểm Sóng tổng hợp 6 nhóm: xu hướng ngày và tuần, động lượng và sức mạnh so với VN-Index, dòng tiền, thị trường và ngành, xác suất lịch sử của kế hoạch, định giá. Từ 75 trở lên: Mua · 62–74: Mua thăm dò/tích luỹ · 48–61: Theo dõi · 35–47: Thận trọng · dưới 35: Tránh/bán. Xác suất lịch sử mô phỏng mua ở giá đóng cửa, chỉ bán từ T+2, giữ tối đa 20 phiên. Các mức được tính tự động từ đỉnh/đáy cũ, MA20/MA50 và biên độ dao động (ATR), có làm tròn theo bước giá. Trên biểu đồ ngày: vạch xanh lá là vùng mua, xanh dương là điểm vượt, đỏ là cắt lỗ, vàng là mục tiêu. Chỉ để tham khảo, không phải khuyến nghị đầu tư.</div>`;
   } catch (e) { if (sym === D.sym) box.innerHTML = '<h3>Kế hoạch giao dịch tham khảo</h3><span class="mut">Không tính được: ' + esc(e.message) + '</span>'; }
 }
 function planLines() {
@@ -1308,19 +1322,51 @@ function pfAdd(sym, q, p, d) {
   const ex = PF.list.find(x => x.s === sym);
   if (ex) { ex.p = (ex.p * ex.q + p * q) / (ex.q + q); ex.q += q; ex.d = d || today(); }
   else PF.list.push({ s: sym, q, p, d: d || today() });
-  pfSave(); pfLoadMeta(sym); renderPF(); return `Đã thêm ${VN(q)} ${sym} giá ${p.toFixed(2)}`;
+  pfSave(); pfLoadMeta(true); renderPF(); return `Đã thêm ${VN(q)} ${sym} giá ${p.toFixed(2)}`;
 }
-async function pfLoadMeta(only) {
-  const syms = only ? [only] : PF.list.map(x => x.s);
-  await Promise.all(syms.map(async sym => {
-    const m = PF.meta[sym]; if (!only && m && Date.now() - m.t < 5 * 60e3) return;
-    try {
-      const h = PF.list.find(x => x.s === sym);
-      const [a, pl] = await Promise.all([fetch('/api/analyze?symbol=' + sym).then(r => r.json()), fetch(`/api/plan?symbol=${sym}&cost=${h ? h.p : 0}&date=${h ? h.d : ''}`).then(r => r.json())]);
-      PF.meta[sym] = { a: a.error ? null : a, pl: pl.error ? null : pl, t: Date.now() };
-    } catch {}
-  }));
-  if (S.view === 'port') renderPF();
+let pfBusy = false;
+async function pfLoadMeta(force) {
+  if (!PF.list.length) { PF.rep = null; if (S.view === 'port') renderPF(); return; }
+  if (pfBusy || (!force && PF.rep && Date.now() - PF.rep.t < 4 * 60e3 && PF.rep.items.length === PF.list.length)) return;
+  pfBusy = true; if (S.view === 'port') $('#pfMsg').textContent = `· ${PF.list.length} mã · đang phân tích toàn diện…`;
+  try {
+    const r = await fetch('/api/portfolio', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ holdings: PF.list }) }).then(r => r.json());
+    if (r.error) throw new Error(r.error);
+    PF.rep = r;
+    for (const it of r.items || []) if (it.tp) PF.meta[it.s] = { pl: it.tp, t: Date.now() };
+  } catch (e) { if (S.view === 'port') $('#pfMsg').textContent = '· lỗi phân tích: ' + e.message; }
+  finally { pfBusy = false; if (S.view === 'port') renderPF(); }
+}
+function renderReport() {
+  const R = PF.rep, box = $('#pfAdv');
+  if (!R || R.empty || !PF.list.length) { box.hidden = true; return; }
+  box.hidden = false;
+  const T = R.totals, M = R.market, gc = R.gtone > 0 ? 'up' : R.gtone < 0 ? 'dn' : 'rf';
+  const ic = t => t > 0 ? '<b class="up">✓</b>' : t < 0 ? '<b class="dn">!</b>' : '<b class="rf">•</b>';
+  const pct = x => (x * 100).toFixed(0) + '%';
+  box.innerHTML = `<h3>Đánh giá toàn diện danh mục <button class="del" id="pfAsk" style="float:right">Hỏi Sóng về danh mục</button></h3>
+    <div class="score" style="margin-top:6px"><div class="big" style="color:${scol(T.wScore)}">${T.wScore.toFixed(0)}<small>Điểm Sóng bình quân</small></div>
+      <div><b class="${gc}" style="font-size:19px">${esc(R.grade)}</b><div style="font-size:14px;margin-top:4px">${esc(R.summary)}</div>
+      <div class="mut" style="font-size:12px;margin-top:6px">Xu hướng các mã theo tỷ trọng: <b class="up" style="font-size:12px">tăng ${pct(T.trendMix.up)}</b> · <b class="rf" style="font-size:12px">đi ngang ${pct(T.trendMix.side)}</b> · <b class="dn" style="font-size:12px">giảm ${pct(T.trendMix.down)}</b></div></div></div>
+    <div class="tiles" style="margin:10px 0">
+      <div class="tile"><small>Beta bình quân</small><b>${T.wBeta.toFixed(2)}</b><span class="mut">${T.wBeta > 1.2 ? 'biến động mạnh hơn thị trường' : T.wBeta < 0.8 ? 'ít biến động hơn thị trường' : 'gần bằng thị trường'}</span></div>
+      <div class="tile"><small>Rủi ro nếu chạm hết điểm dừng</small><b class="${T.riskPct > 12 ? 'dn' : T.riskPct > 7 ? 'rf' : 'up'}">−${T.riskPct.toFixed(1)}%</b><span class="mut">${VN(T.risk)} đ</span></div>
+      <div class="tile"><small>Mã lớn nhất</small><b>${esc(T.topSym || '—')} ${T.topW ? pct(T.topW) : ''}</b><span class="mut">${T.topW > 0.35 ? 'quá tập trung' : 'phân bổ ổn'}</span></div>
+      <div class="tile"><small>VN-Index</small><b style="color:${M && M.regime != null ? RC[M.regime] : ''}">${esc(M ? M.label : '—')}</b><span class="mut">${M ? `1 tuần ${pc(M.chg5)} · 1 tháng ${pc(M.chg20)}` : ''}</span></div>
+    </div>
+    <h3>1 · Thị trường & rủi ro chung</h3>
+    <ul class="nl" style="margin-bottom:10px">${R.insights.map(i => `<li style="grid-template-columns:22px minmax(0,1fr)">${ic(i.tone)}<span>${esc(i.text)}</span></li>`).join('')}</ul>
+    ${M && M.outlook ? `<div class="scroll"><table class="st-tbl" style="margin-bottom:10px"><tr><th>Lịch sử VN-Index sau trạng thái “${esc(M.label)}”</th>${M.H.map(h => `<th>Sau ${h} phiên</th>`).join('')}</tr><tr class="cur"><td>% số lần tăng · thay đổi TB</td>${M.outlook.map(cellTxt).join('')}</tr></table></div>` : ''}
+    <h3>2 · Ngành trong danh mục</h3>
+    <div class="scroll"><table class="st-tbl" style="margin-bottom:10px"><thead><tr><th>Ngành</th><th>Tỷ trọng</th><th>Trạng thái ngành</th><th>RS 20p</th><th>Động lượng 5p</th><th>Dòng tiền</th><th>Trên MA20</th><th>Điểm Sóng TB</th><th style="text-align:left">Mã đang giữ</th></tr></thead><tbody>
+      ${R.sectors.map(g => `<tr><td>${esc(g.name)}</td><td>${pct(g.w)}</td><td>${g.info ? `<span class="qd ${esc(g.info.quad || '')}">${esc(g.info.quadLabel)}</span>` : '—'}</td>
+        <td class="${g.info ? sg(g.info.rs20) : ''}">${g.info && g.info.rs20 != null ? (g.info.rs20 > 0 ? '+' : '') + g.info.rs20.toFixed(1) : '—'}</td><td class="${g.info ? sg(g.info.rs5) : ''}">${g.info && g.info.rs5 != null ? (g.info.rs5 > 0 ? '+' : '') + g.info.rs5.toFixed(1) : '—'}</td>
+        <td>${g.info && g.info.flow != null ? '×' + g.info.flow.toFixed(1) : '—'}</td><td>${g.info && g.info.above20 != null ? g.info.above20.toFixed(0) + '%' : '—'}</td><td>${sbadge(g.score == null ? null : Math.round(g.score))}</td>
+        <td style="text-align:left">${g.syms.map(x => `<span class="lc" data-s="${esc(x)}">${esc(x)}</span>`).join('')}</td></tr>`).join('')}</tbody></table></div>
+    <h3>3 · Việc cần làm, theo thứ tự ưu tiên</h3>
+    <ol style="margin:0 0 10px;padding-left:22px">${R.actions.map(a => `<li style="margin:6px 0"><b class="sy" data-s="${esc(a.s)}" style="cursor:pointer">${esc(a.s)}</b> <span class="mut">(${pct(a.w)})</span>: <b class="${TONEC[a.tone]}">${esc(a.action)}</b>${a.t2 ? ' <span class="warn y">chưa về T+2</span>' : ''}<br><span style="font-size:13px">${esc(a.why)}</span> <span class="mut" style="font-size:12px">· Điểm dừng ${a.stop.toFixed(2)}${a.takeProfit.length ? ' · Chốt lời ' + a.takeProfit.map(v => v.toFixed(2)).join(' / ') : ''}</span></li>`).join('')}</ol>
+    ${R.alternatives.length ? `<h3>4 · Cơ hội thay thế ở ngành dẫn dắt / đang mạnh lên</h3><div>${R.alternatives.map(a => `<span class="lc" data-s="${esc(a.s)}" title="${esc(a.why)}">${esc(a.s)} ${sbadge(a.sscore)} <span class="mut">${esc(a.sec)}</span></span>`).join(' ')}</div>` : ''}
+    <div class="note">Báo cáo phân tích theo 3 tầng: thị trường (xu hướng VN-Index, độ rộng, thống kê lịch sử) → ngành (vị trí so với VN-Index, dòng tiền) → từng mã (Điểm Sóng, xu hướng ngày/tuần, dòng tiền, hỗ trợ/kháng cự, điểm dừng). Mã mới mua ≤ 3 phiên giữ kỷ luật theo giá vốn, mã giữ lâu hơn đánh giá theo thị trường hiện tại. Cập nhật mỗi 4–5 phút. Chỉ để tham khảo, không phải khuyến nghị đầu tư.</div>`;
 }
 function renderPF() {
   const rows = PF.list.map(h => {
@@ -1339,23 +1385,10 @@ function renderPF() {
     ['So với VN-Index hôm nay', ix ? pc(dayPct - ix.pct) : '—', ix ? sg(dayPct - ix.pct) : '', ix ? 'VN-Index ' + pc(ix.pct) : ''],
   ].map(([k, v, c, sub]) => `<div class="tile"><small>${k}</small><b class="${c}">${v}</b>${sub ? `<span class="${c}">${sub}</span>` : ''}</div>`).join('');
   $('#pfMsg').textContent = PF.list.length ? `· ${PF.list.length} mã` : '';
-  // đánh giá tổng thể
-  const adv = rows.map(r => r.m.pl && r.m.pl.hold ? { s: r.h.s, ...r.m.pl.hold, w: T.val ? r.val / T.val : 0 } : null).filter(Boolean);
-  if (adv.length) {
-    const urgent = adv.filter(x => x.tone <= -1).sort((a, b) => a.tone - b.tone), good = adv.filter(x => x.tone >= 1), tp = adv.filter(x => x.action.startsWith('Chốt lời'));
-    const wDown = adv.filter(x => x.tone <= -1).reduce((a, x) => a + x.w, 0);
-    const health = wDown > 0.5 ? ['Danh mục đang rủi ro cao', 'dn'] : wDown > 0.2 ? ['Danh mục cần chú ý', 'rf'] : ['Danh mục khá ổn', 'up'];
-    $('#pfAdv').hidden = false;
-    $('#pfAdv').innerHTML = `<h3>Đánh giá danh mục <button class="del" id="pfAsk" style="float:right">Hỏi Sóng về danh mục</button></h3>
-      <div class="vbig ${health[1]}">${health[0]}</div>
-      <div style="font-size:13px;margin-bottom:6px">${(wDown * 100).toFixed(0)}% giá trị danh mục nằm ở các mã cần giảm/bán · ${good.length} mã nên nắm giữ · ${tp.length} mã có thể chốt lời một phần</div>
-      ${urgent.length ? `<div><b style="font-size:13px">Cần xử lý trước:</b> ${urgent.map(x => `<span class="warn" data-s="${esc(x.s)}" style="cursor:pointer">${esc(x.s)}: ${esc(x.action)}${x.t2 ? ' (chưa về T+2)' : ''}</span>`).join('')}</div>` : ''}
-      ${tp.length ? `<div style="margin-top:4px"><b style="font-size:13px">Cân nhắc chốt lời:</b> ${tp.map(x => `<span class="warn g" data-s="${esc(x.s)}" style="cursor:pointer">${esc(x.s)} ${pc(x.plp)}</span>`).join('')}</div>` : ''}
-      <div class="note">Mã mới mua (≤ 3 phiên) dùng điểm dừng theo giá vốn; mã đã giữ lâu hơn được đánh giá lại hoàn toàn theo thị trường hiện tại (xu hướng, hỗ trợ/kháng cự, sức mạnh so với VN-Index, ngành), giá vốn chỉ để tính lãi/lỗ. Bấm vào từng mã để xem lý do và kế hoạch chi tiết. Chỉ để tham khảo, không phải khuyến nghị đầu tư.</div>`;
-  } else $('#pfAdv').hidden = true;
-  $('#pfTbl').innerHTML = PF.list.length ? '<thead><tr><th>Mã</th><th>KL</th><th>Giá vốn</th><th>Giá</th><th>Hôm nay</th><th>Giá trị</th><th>Lãi/lỗ</th><th>Tỷ trọng</th><th>Điểm dừng</th><th>Chốt lời</th><th style="text-align:left">Khuyến nghị & lưu ý</th><th></th></tr></thead><tbody>' +
+  renderReport();
+  $('#pfTbl').innerHTML = PF.list.length ? '<thead><tr><th>Mã</th><th>KL</th><th>Giá vốn</th><th>Giá</th><th>Hôm nay</th><th>Giá trị</th><th>Lãi/lỗ</th><th>Tỷ trọng</th><th>Xu hướng<br>ngày / tuần</th><th>Điểm Sóng</th><th>Điểm dừng</th><th>Chốt lời</th><th style="text-align:left">Khuyến nghị & lưu ý</th><th></th></tr></thead><tbody>' +
     rows.map(r => {
-      const ho = r.m.pl && r.m.pl.hold, a = r.m.a, w = [];
+      const ho = r.m.pl && r.m.pl.hold, w = [];
       const st = ho ? { stop: ho.stop } : null;
       if (ho && r.px < ho.stop) w.push('<span class="warn">Thủng điểm dừng</span>');
       if (r.plp <= -7) w.push('<span class="warn">Lỗ trên 7%</span>');
@@ -1368,9 +1401,9 @@ function renderPF() {
       return `<tr data-s="${esc(r.h.s)}" style="cursor:pointer"><td><b class="${r.s ? cl(r.s, r.s.last) : ''}">${esc(r.h.s)}</b></td><td>${VN(r.h.q)}</td><td>${r.h.p.toFixed(2)}</td>
         <td class="${r.s ? cl(r.s, r.s.last) : ''}">${P(r.px)}</td><td class="${r.s ? sg(r.s.pct) : ''}">${r.s && r.s.last ? pc(r.s.pct) : '—'}</td>
         <td>${VN(r.val)}</td><td class="${sg(r.pl)}">${r.pl >= 0 ? '+' : ''}${VN(r.pl)}<small>${pc(r.plp)}</small></td>
-        <td>${T.val ? (r.val / T.val * 100).toFixed(1) + '%' : '—'}</td><td class="dn">${st && st.stop ? st.stop.toFixed(2) : '—'}</td>
+        <td>${T.val ? (r.val / T.val * 100).toFixed(1) + '%' : '—'}</td><td>${r.m.pl ? `${esc(r.m.pl.plan.trendLabel)} / ${esc(r.m.pl.weekly ? r.m.pl.weekly.label : '—')}` : '—'}</td><td>${sbadge(r.m.pl && r.m.pl.score ? r.m.pl.score.total : null)}</td><td class="dn">${st && st.stop ? st.stop.toFixed(2) : '—'}</td>
         <td class="up">${ho && ho.takeProfit.length ? ho.takeProfit.map(v => v.toFixed(2)).join('<br>') : '—'}</td>
-        <td style="text-align:left;white-space:normal;font-weight:400;min-width:260px">${ho ? '' : '<span class="mut">đang phân tích…</span> '}${w.join('')}${a ? ` <span class="mut" style="font-size:12px">· kỹ thuật: ${esc(a.verdict)}</span>` : ''}</td>
+        <td style="text-align:left;white-space:normal;font-weight:400;min-width:260px">${ho ? '' : '<span class="mut">đang phân tích…</span> '}${w.join('')}${r.m.pl && r.m.pl.sector ? ` <span class="mut" style="font-size:12px">· ${esc(r.m.pl.sector)}${r.m.pl.sectorQuad ? ': ' + esc(r.m.pl.sectorQuad) : ''}</span>` : ''}</td>
         <td><button class="del" data-del="${esc(r.h.s)}" title="Xoá khỏi danh mục">Xoá</button></td></tr>`;
     }).join('') + '</tbody>' : '<tbody><tr><td class="mut">Chưa có mã nào. Nhập mã, số lượng, giá vốn ở trên hoặc bấm vào một mã bất kỳ rồi chọn “Thêm vào danh mục”.</td></tr></tbody>';
   // tỷ trọng ngành
@@ -1396,7 +1429,7 @@ $('#pfForm').addEventListener('submit', e => {
 $('#pfS').addEventListener('change', e => { const s = S.map.get(e.target.value.trim().toUpperCase()); if (s && !$('#pfP').value) $('#pfP').value = (s.last || s.ref).toFixed(2); });
 $('#pfTbl').addEventListener('click', e => {
   const d = e.target.closest('[data-del]');
-  if (d) { if (d.dataset.c) { PF.list = PF.list.filter(x => x.s !== d.dataset.del); pfSave(); renderPF(); } else { d.dataset.c = 1; d.textContent = 'Chắc chưa?'; setTimeout(() => { if (d.isConnected) { delete d.dataset.c; d.textContent = 'Xoá'; } }, 3000); } return; }
+  if (d) { if (d.dataset.c) { PF.list = PF.list.filter(x => x.s !== d.dataset.del); pfSave(); renderPF(); pfLoadMeta(true); } else { d.dataset.c = 1; d.textContent = 'Chắc chưa?'; setTimeout(() => { if (d.isConnected) { delete d.dataset.c; d.textContent = 'Xoá'; } }, 3000); } return; }
   const tr = e.target.closest('tr[data-s]'); if (tr) openDetail(tr.dataset.s);
 });
 $('#pfAdv').addEventListener('click', e => { if (e.target.id === 'pfAsk') return ask('Đánh giá danh mục của tôi và nên làm gì với từng mã?'); const x = e.target.closest('[data-s]'); if (x) openDetail(x.dataset.s); });
@@ -1408,7 +1441,7 @@ $('#pfImport').addEventListener('click', () => {
     PF.list = j.port.filter(x => x && typeof x.s === 'string' && x.q > 0 && x.p > 0).map(x => ({ s: x.s.toUpperCase().slice(0, 10), q: +x.q, p: +x.p, d: String(x.d || today()).slice(0, 10) }));
     if (j.watchlists && typeof j.watchlists === 'object') { for (const [n, a] of Object.entries(j.watchlists)) if (Array.isArray(a)) S.wls[String(n).slice(0, 40)] = a.filter(x => typeof x === 'string').map(x => x.toUpperCase().slice(0, 10)); wlSave(); }
     if (Array.isArray(j.alerts)) AL.list = j.alerts.filter(a => a && typeof a.s === 'string' && ALT[a.t] && isFinite(a.v));
-    pfSave(); alSave(); renderPF(); renderAlerts(); pfLoadMeta(); $('#pfJmsg').textContent = `Đã nhập ${PF.list.length} mã`;
+    pfSave(); alSave(); renderPF(); renderAlerts(); pfLoadMeta(true); $('#pfJmsg').textContent = `Đã nhập ${PF.list.length} mã`;
   } catch { $('#pfJmsg').textContent = 'Đoạn mã không hợp lệ'; }
 });
 /* ---- cảnh báo giá ---- */
