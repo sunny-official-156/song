@@ -934,6 +934,30 @@ async function chaseStudy(top = 150) {
   });
 }
 
+/* ---------- Tab "Gom / Xả": quét các mã thanh khoản có dấu hiệu gom hàng hoặc xả hàng ---------- */
+async function accDist() {
+  return cached('accdist', inSession() ? 4 * 60e3 : 30 * 60e3, async () => {
+    const b = await getBoard(), ctx = await evalCtx();
+    let secs = null; try { secs = await sectors(); } catch {}
+    const sm = cache.get('sectors');
+    const list = b.stocks.filter(s => /^[A-Z0-9]{3}$/.test(s.s)).sort((x, y) => rankVal(y) - rankVal(x)).slice(0, 300);
+    const rows = (await pool(list, 6, async s => {
+      try {
+        if ((LIQ.get(s.s) || 0) < 3e9) return null;
+        const bars = mergeLive((await history(s.s, '1D', 420)).bars, s), pl = TA.plan(bars, s.ex); if (!pl) return null;
+        const a = TA.analyze(bars), rs20 = a && a.chg20 != null && ctx.idx20 != null ? a.chg20 - ctx.idx20 : null;
+        const qa = qualityFor(s.s, bars, pl, s, rs20); if (!qa) return null;
+        if (!qa.acc.n && !qa.flags.length) return null;
+        return { s: s.s, ex: s.ex, sec: sm && sm.v.names[sm.v.bySym[s.s]] || '', last: pl.price, pct: s.pct, liq: LIQ.get(s.s) || 0, trend: pl.trendLabel, rsi: pl.rsi,
+          acc: qa.acc.list, flags: qa.flags, distSev: qa.distSev, tt: qa.tt.pass + '/' + qa.tt.total, small: qa.small };
+      } catch { return null; }
+    })).filter(Boolean);
+    const gom = rows.filter(r => r.acc.length && !r.flags.some(f => f.sev >= 2)).sort((x, y) => (y.acc.length - x.acc.length) || (y.liq - x.liq));
+    const xa = rows.filter(r => r.flags.length).sort((x, y) => (y.distSev - x.distSev) || (y.liq - x.liq));
+    return { t: Date.now(), scanned: list.length, gom, xa };
+  });
+}
+
 /* ---------- Nghiên cứu: dấu hiệu GOM HÀNG có báo trước nhịp tăng không ---------- */
 async function accumStudy(top = 150) {
   return cached('accstudy:' + top, 6 * 3600e3, async () => {
@@ -1839,6 +1863,7 @@ async function handle(req, res) {
     if (p.startsWith('/api/auth/') || p === '/api/sync') return await handleAccount(req, res, p);
     if (p.startsWith('/api/push/')) return await handlePush(req, res, p);
     if (p === '/api/journal') return json(res, await journalReport());
+    if (p === '/api/accdist') return json(res, await accDist());
     if (p === '/api/research/accum') return json(res, await accumStudy(Math.max(20, Math.min(400, +u.searchParams.get('top') || 150))));
     if (p === '/api/research/diplong') return json(res, await dipLongStudy(Math.max(20, Math.min(400, +u.searchParams.get('top') || 150))));
     if (p === '/api/research/dip') return json(res, await dipStudy(Math.max(20, Math.min(400, +u.searchParams.get('top') || 150))));

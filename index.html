@@ -97,6 +97,7 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid 
   <button data-v="market">Toàn cảnh thị trường</button>
   <button data-v="sector">Ngành &amp; dòng tiền</button>
   <button data-v="trend">Xu hướng &amp; chiến lược</button>
+  <button data-v="flow">Gom / Xả</button>
   <button data-v="scan">Bộ lọc kỹ thuật</button>
   <button data-v="news">Tin tức</button>
 </nav>
@@ -396,6 +397,15 @@ textarea{width:100%;min-height:90px;background:var(--bg);border:1px solid var(--
     <div class="note">Dòng tiền = giá trị giao dịch hôm nay của các mã dẫn dắt so với trung bình 20 phiên (×1,5 trở lên là tiền vào mạnh). Phân ngành theo chuẩn ICB cấp 2 của VNDirect.</div>
   </div>
 </section>
+<section id="v-flow" class="view">
+  <div class="card" style="margin-bottom:12px"><h3>Dấu hiệu gom hàng & xả hàng <span class="mut" style="font-weight:400" id="flowMsg"></span></h3>
+    <div class="mut" style="font-size:13px">Quét khoảng 300 mã thanh khoản nhất, cập nhật vài phút một lần trong phiên. Gom hàng: rũ bỏ (Wyckoff spring), pocket pivot, khối lượng phiên tăng áp đảo, gom âm thầm (OBV), khối lượng chặn đà giảm. Xả hàng: nhiều phiên giảm kèm khối lượng lớn, râu trên dài ở vùng đỉnh, khối lượng lớn mà giá không đi, bứt phá thất bại. Đây là dấu hiệu để chú ý, không phải lệnh mua/bán: luôn xem thêm kế hoạch của từng mã.</div>
+  </div>
+  <div class="cls" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))">
+    <div class="card col buy"><h3>🟢 Có dấu hiệu gom hàng<span id="gomN"></span></h3><div id="gomList" class="mut">Đang quét…</div></div>
+    <div class="card col avoid" style="border-top:3px solid var(--dn)"><h3>🔴 Có dấu hiệu xả hàng<span id="xaN"></span></h3><div id="xaList" class="mut">Đang quét…</div></div>
+  </div>
+</section>
 <section id="v-news" class="view">
   <div class="wrap">
     <h2>Tin tức thị trường <span class="mut" style="font-weight:400" id="newsMsg"></span></h2>
@@ -462,7 +472,7 @@ textarea{width:100%;min-height:90px;background:var(--bg);border:1px solid var(--
 </nav>
 <div id="sheet" hidden><div class="sh">
   <button data-v="market">Toàn cảnh thị trường</button><button data-v="trend">Xu hướng &amp; chiến lược</button>
-  <button data-v="scan">Bộ lọc kỹ thuật</button><button data-v="news">Tin tức</button>
+  <button data-v="flow">Gom / Xả</button><button data-v="scan">Bộ lọc kỹ thuật</button><button data-v="news">Tin tức</button>
   <button data-v="install" id="instBtn" hidden>Cài Sóng lên màn hình chính</button>
   <div class="mut" id="iosTip" hidden style="font-size:13px;padding:8px 4px">Trên iPhone: bấm nút Chia sẻ của Safari → <b>Thêm vào MH chính</b> để mở Sóng như một ứng dụng.</div>
 </div></div>
@@ -1428,6 +1438,7 @@ async function loadPlan(sym) {
       ${sizeBox(r)}
       ${r.quality ? `<div class="qbox">
         <div><b class="${r.quality.flags.length ? 'dn' : 'up'}">${r.quality.flags.length ? '⚠ Dấu hiệu bị xả hàng' : '✓ Chưa thấy dấu hiệu bị xả hàng'}</b>${r.quality.flags.map(f => `<div class="dn" style="font-size:13px">• ${esc(f.t)}</div>`).join('')}</div>
+        ${r.quality.acc && r.quality.acc.list.length ? `<div><b class="up">✓ Dấu hiệu gom hàng (10 phiên gần nhất)</b>${r.quality.acc.list.map(x => `<div class="up" style="font-size:13px">• ${esc(x.t)} <span class="mut">(${esc(x.d)})</span></div>`).join('')}</div>` : ''}
         <div><b class="${r.quality.tt.pass >= 6 ? 'up' : r.quality.tt.pass >= 4 ? 'rf' : 'dn'}">Xu hướng dài hạn (Minervini): ${r.quality.tt.pass}/${r.quality.tt.total}</b>${r.quality.tt.list.filter(x => x.ok === false).length ? `<div class="mut" style="font-size:12.5px">Chưa đạt: ${r.quality.tt.list.filter(x => x.ok === false).map(x => esc(x.t)).join('; ')}</div>` : ''}</div>
         ${r.quality.vcp ? `<div class="up" style="font-size:13px">✓ ${esc(r.quality.vcp)}</div>` : ''}
         ${r.quality.small || r.quality.ceilRun >= 2 ? `<div class="dn" style="font-size:13px">⚠ ${r.quality.ceilRun >= 2 ? `Tăng trần ${r.quality.ceilRun} phiên liên tiếp` : 'Mã nhỏ hoặc thanh khoản thấp'}: dễ bị làm giá, chỉ nên theo dõi.</div>` : ''}
@@ -1785,6 +1796,27 @@ function onRadar(e) {
 }
 function loadRadar() { fetch('/api/radar').then(r => r.json()).then(j => { RAD.list = j.list || []; renderRadar(); }).catch(() => renderRadar()); }
 loadRadar();
+// Tab Gom / Xả
+const FLOW_MORE = { gom: 0, xa: 0 };
+function flowCard(r, kind) {
+  const items = kind === 'gom' ? r.acc.map(a => `<div style="font-size:12.5px;margin-top:2px"><span class="up">▲</span> ${esc(a.t)} <span class="mut">(${esc(a.d)})</span></div>`) : r.flags.map(f => `<div style="font-size:12.5px;margin-top:2px" class="dn">▼ ${esc(f.t)}</div>`);
+  return `<div class="sc" data-s="${esc(r.s)}"><div class="t"><b>${esc(r.s)}</b><span class="${sg(r.pct)}">${P(r.last)} <small>${pc(r.pct)}</small></span></div>
+    <div class="l">${esc(r.sec || r.ex)} · ${esc(r.trend || '')} · RSI ${r.rsi == null ? '—' : r.rsi.toFixed(0)} · Minervini ${esc(r.tt)} · GT TB ${(r.liq / 1e9).toFixed(0)} tỷ${r.small ? ' · <span class="dn">mã nhỏ</span>' : ''}</div>${items.join('')}</div>`;
+}
+function renderFlowList(id, rows, kind) {
+  const n = FLOW_MORE[kind] ? rows.length : 12;
+  $(id).innerHTML = rows.length ? rows.slice(0, n).map(r => flowCard(r, kind)).join('') + (rows.length > n ? `<button class="more" data-more="${kind}">Xem thêm ${rows.length - n} mã</button>` : '') : '<div class="mut" style="font-size:13px">Hiện chưa có mã nào.</div>';
+}
+let FLOW = null;
+function loadFlow() {
+  $('#flowMsg').textContent = '· đang quét…';
+  fetch('/api/accdist').then(r => r.json()).then(j => {
+    FLOW = j; $('#flowMsg').textContent = `· ${j.scanned} mã · cập nhật ${new Date(j.t).toLocaleTimeString('vi-VN')}`;
+    $('#gomN').textContent = j.gom.length; $('#xaN').textContent = j.xa.length;
+    renderFlowList('#gomList', j.gom, 'gom'); renderFlowList('#xaList', j.xa, 'xa');
+  }).catch(() => { $('#flowMsg').textContent = '· chưa tải được, thử lại sau'; });
+}
+['#gomList', '#xaList'].forEach(id => $(id).addEventListener('click', e => { const m = e.target.closest('[data-more]'); if (m) { FLOW_MORE[m.dataset.more] = 1; return FLOW && (renderFlowList('#gomList', FLOW.gom, 'gom'), renderFlowList('#xaList', FLOW.xa, 'xa')); } const c = e.target.closest('[data-s]'); if (c) openDetail(c.dataset.s); }));
 // Nhật ký khuyến nghị: web tự ghi các mã được khuyến nghị lúc 14:40 mỗi ngày và chấm kết quả về sau
 const JN_LABEL = { buy: 'Đủ điều kiện mua', buy_hot: 'Mua phiên bứt phá (mã lớn)', dip: 'Bắt đáy có kỷ luật', diplong: 'Bắt đáy tích luỹ dài hạn' }, JN_H = [['w1', '1 tuần'], ['w2', '2 tuần'], ['m1', '1 tháng'], ['m3', '3 tháng'], ['m6', '6 tháng']];
 function loadJournal() {
@@ -1989,11 +2021,11 @@ $('#sheet').addEventListener('click', async e => {
 });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 /* ---- sự kiện ---- */
-const VIEWS = ['board', 'port', 'pick', 'market', 'sector', 'trend', 'scan', 'news'];
+const VIEWS = ['board', 'port', 'pick', 'market', 'sector', 'trend', 'flow', 'scan', 'news'];
 function setView(v) {
   S.view = v;
   $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
-  $$('#bnav button').forEach(b => b.classList.toggle('on', b.dataset.v === v || (b.dataset.v === 'more' && ['market', 'trend', 'scan', 'news'].includes(v))));
+  $$('#bnav button').forEach(b => b.classList.toggle('on', b.dataset.v === v || (b.dataset.v === 'more' && ['market', 'trend', 'flow', 'scan', 'news'].includes(v))));
   $$('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
   $('#mainbar').style.display = v === 'board' || v === 'market' ? '' : 'none';
   $('#breadth').style.display = v === 'board' ? '' : 'none';
@@ -2005,6 +2037,7 @@ function setView(v) {
   if (v === 'sector') { loadSectors(); loadPicks(); }
   if (v === 'port') { renderPF(); pfLoadMeta(); renderAlerts(); }
   if (v === 'pick') loadCls();
+  if (v === 'flow') loadFlow();
   if (v === 'news') { loadNews(); if (!MK) loadPill().then(renderMood); else renderMood(); }
   if (location.hash.slice(1) !== v) history.replaceState(null, '', '#' + v);
 }
