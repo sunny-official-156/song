@@ -973,7 +973,7 @@ async function accDist() {
         const bars = mergeLive((await history(s.s, '1D', 420)).bars, s), pl = TA.plan(bars, s.ex); if (!pl) return null;
         const a = TA.analyze(bars), rs20 = a && a.chg20 != null && ctx.idx20 != null ? a.chg20 - ctx.idx20 : null;
         const qa = qualityFor(s.s, bars, pl, s, rs20); if (!qa) return null;
-        const gomOk = qa.acc.strong && !qa.distStrong, xaOk = qa.distStrong && !qa.acc.strong;
+        const gomOk = qa.acc.strong && !qa.distStrong && !qa.small && (LIQ.get(s.s) || 0) >= 20e9, xaOk = qa.distStrong && !qa.acc.strong;
         if (!gomOk && !xaOk) return null;
         return { s: s.s, ex: s.ex, sec: sm && sm.v.names[sm.v.bySym[s.s]] || '', last: pl.price, pct: s.pct, liq: LIQ.get(s.s) || 0, trend: pl.trendLabel, rsi: pl.rsi,
           verdict: gomOk ? 'gom' : 'xa', acc: qa.acc.list, flags: qa.flags, distSev: qa.distSev, tt: qa.tt.pass + '/' + qa.tt.total, small: qa.small };
