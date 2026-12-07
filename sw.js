@@ -1,6 +1,6 @@
 /* Sóng – service worker: cài lên màn hình chính, mở nhanh giao diện, nhận thông báo đẩy (kể cả khi đã đóng web).
    Dữ liệu giá luôn lấy mới từ máy chủ. */
-const C = 'song-v2';
+const C = 'song-v3';
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(['./', 'indicators.js', 'manifest.json', 'icon-192.png'])).catch(() => {})); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {

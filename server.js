@@ -22,7 +22,7 @@ const PORT = +process.env.PORT || 3000;
 // VPS trả khối lượng theo lô 10 cổ phiếu, giá trị theo nghìn đồng. Đổi nếu VPS đổi đơn vị.
 const VOL_UNIT = +process.env.VPS_VOL_UNIT || 10;
 const PUB = HAS_PUB ? path.join(__dirname, 'public') : __dirname;
-const ROOT_FILES = new Set(['index.html', 'indicators.js', 'manifest.json', 'sw.js', 'icon-192.png', 'icon-512.png', 'icon-maskable.png', 'apple-touch-icon.png']);   // chỉ phục vụ các file này khi không có thư mục public
+const ROOT_FILES = new Set(['index.html', 'indicators.js', 'manifest.json', 'sw.js', 'icon-192.png', 'icon-512.png', 'icon-maskable.png', 'apple-touch-icon.png', 'favicon.svg']);   // chỉ phục vụ các file này khi không có thư mục public
 const VPS = 'https://bgapidatafeed.vps.com.vn';
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
 const log = (...a) => console.log(new Date().toLocaleTimeString('vi-VN'), ...a);
