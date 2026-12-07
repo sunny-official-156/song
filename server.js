@@ -855,7 +855,7 @@ function stagePlan(pl, q, s, quad, mr, sym) {
     return { mode: 'chase', steps, cancel: `Huỷ kế hoạch nếu đóng cửa dưới ${f(Math.min(lowToday, z ? z.stop : lowToday))}.`, why: q.chase.why };
   }
   if (q.chase.hot) {
-    steps.push({ w: '1/2', t: `Phiên bứt phá ở mã thanh khoản lớn: có thể mua 1/2 gần giá đóng cửa (lịch sử 80 mã lớn: mua ngay lãi hơn chờ). Cắt lỗ dưới ${f(lowToday)} (đáy phiên).` });
+    steps.push({ w: '1/2', t: `Phiên bứt phá ở mã thanh khoản lớn: có thể mua 1/2 gần giá đóng cửa (lịch sử 80 mã lớn: mua ngay lãi hơn chờ). Cắt lỗ dưới ${f(lowToday)} (đáy phiên, tối đa −7%).` });
     steps.push({ w: '1/2', t: `Phần còn lại mua khi lùi về ${z ? f(z.lo) + '–' + f(z.hi) : 'gần MA20'} hoặc khi vượt ${f(hiToday)} trong 1–3 phiên tới.` });
     return { mode: 'hot', steps, cancel: `Khoảng 12–18% số lần bứt phá kiểu này lỗ ≥ 7% sau 10 phiên: bắt buộc cắt lỗ nếu đóng cửa dưới ${f(lowToday)}.` };
   }
