@@ -252,7 +252,8 @@ function mergeLive(bars, s) {
 
 /* ---------- chỉ số cơ bản ---------- */
 const RATIO = { 51003: 'marketCap', 51016: 'avgVol10', 51001: 'high52', 51002: 'low52', 51004: 'shares', 57066: 'freeFloat',
-  51007: 'beta', 51006: 'pe', 51012: 'pb', 51033: 'divYield', 51035: 'bvps' };
+  51007: 'beta', 51006: 'pe', 51012: 'pb', 51033: 'divYield', 51035: 'bvps',
+  52002: 'roe', 52005: 'npGrowth', 53030: 'revGrowth', 54018: 'debtEq', 53007: 'eps4q', 57052: 'foreignOwn' };   // mã chỉ tiêu đã dò xác minh 07/12/2026
 async function ratios(sym) {
   return cached('r:' + sym, 6 * 3600e3, async () => {
     const j = await getJSON(`https://api-finfo.vndirect.com.vn/v4/ratios/latest?filter=itemCode:${Object.keys(RATIO).join(',')}&where=code:${sym}&order=reportDate&fields=itemCode,value`);
@@ -721,7 +722,7 @@ async function tradePlan(sym, cost, date) {
     beta: st && st.beta, corr: st && st.corr, rs60: st && st.rs60, quad: q0.quad, news: nsc,
     checks: chk.list.map(x => ({ t: x.t, ok: x.ok, hard: !!x.hard, soft: !!x.soft })), waitAbove,
     quality: qa && { tt: qa.tt, flags: qa.flags, chase: qa.chase, vcp: qa.vcpTxt, small: qa.small, ceilRun: qa.ceilRun, spike: qa.spike, spikeTxt: TA.spikeText(qa.spike, sym) },
-    stages: stagePlan(pl, qa, s, q0.quad, mr, sym), mdist: ctx.mdist,
+    stages: stagePlan(pl, qa, s, q0.quad, mr, sym), mdist: ctx.mdist, fund: ra0 ? { roe: ra0.roe, npGrowth: ra0.npGrowth, revGrowth: ra0.revGrowth, debtEq: ra0.debtEq, eps4q: ra0.eps4q, foreignOwn: ra0.foreignOwn, freeFloat: ra0.freeFloat } : null,
     foreign: s.fbv || s.fsv ? { buy: s.fbv, sell: s.fsv, net: s.fbv - s.fsv, ratio: fnetOf(s) } : null };
   if (mr === 0 && pl.rsi != null && pl.rsi < 30 && (LIQ.get(sym) || 0) >= 20e9 && !nsc.severe && nsc.label !== 'Tiêu cực') {
     const f = x => +(+x).toFixed(2);
@@ -820,7 +821,10 @@ function buyChecks({ pl, a, sb, rs20, quad, ss, nsc, ra, mr, q, mdist, fnet }) {
     { k: 'distrib', hard: 1, ok: !q || (!q.flags.some(f => f.sev >= 2) && q.flags.length < 2), t: 'Không có dấu hiệu bị xả hàng (phiên giảm khối lượng lớn, râu trên dài, bứt phá thất bại)' },
     { k: 'thin', hard: 1, ok: !q || (!q.small && q.ceilRun < 2), t: 'Không phải mã nhỏ, thanh khoản thấp hay tăng trần liên tiếp' },
     { k: 'chase', ok: !q || !q.chase.on, t: 'Không phải mua đuổi (giá chưa chạy quá xa, không phải phiên tăng nóng)' },
+    { k: 'fundpump', hard: 1, ok: !(q && q.chase.hot && ra && ((ra.roe != null && ra.roe < 0.05) || (ra.npGrowth != null && ra.npGrowth < -0.3))), t: 'Không phải "doanh nghiệp yếu mà giá tăng nóng" (dấu hiệu làm giá)' },
     { k: 'market', soft: 1, ok: mr == null || mr >= 2, t: 'VN-Index không trong xu hướng giảm' },
+    { k: 'growth', soft: 1, ok: !ra || ra.npGrowth == null || ra.npGrowth >= 0.1, t: `Lợi nhuận 4 quý tăng trưởng ≥ 10%${ra && ra.npGrowth != null ? ` (đang ${(ra.npGrowth * 100).toFixed(0)}%; O'Neil ưu tiên ≥ 25%)` : ''}` },
+    { k: 'roe', soft: 1, ok: !ra || ra.roe == null || ra.roe >= 0.12, t: `ROE ≥ 12%${ra && ra.roe != null ? ` (đang ${(ra.roe * 100).toFixed(0)}%; O'Neil ưu tiên ≥ 17%)` : ''}` },
     { k: 'tt', soft: 1, ok: !q || q.tt.total < 6 || q.tt.pass >= 6, t: `Xu hướng dài hạn chuẩn Minervini${q ? ` (đạt ${q.tt.pass}/${q.tt.total})` : ''}` },
     { k: 'mdist', soft: 1, ok: mdist == null || mdist < 5, t: `VN-Index không bị bán phân phối dồn dập${mdist != null ? ` (${mdist} phiên/5 tuần)` : ''}` },
     { k: 'foreign', soft: 1, ok: fnet == null || fnet > -0.15, t: 'Khối ngoại không bán ròng mạnh trong phiên' },
