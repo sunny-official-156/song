@@ -614,38 +614,53 @@ async function tradePlan(sym, cost, date) {
   if (cost > 0) {
     const p = pl.price, at = pl.atr, plp = (p / cost - 1) * 100, today = vnDay(Date.now());
     const d = /^\d{4}-\d{2}-\d{2}$/.test(date || '') ? date : null;
-    const since = d ? bars.filter(b => vnDay(b.t * 1000) >= d) : [];
-    const hc = Math.max(p, ...since.map(b => b.c));
-    const initStop = Math.max(cost - 2 * at, cost * 0.92);
-    const trail = Math.max(initStop, hc - 2.5 * at);
+    const age = d ? bizDaysBetween(d, today) : 99;          // số phiên đã nắm giữ (không rõ ngày mua: coi như đã lâu)
     const t = pl.tick, rd = x => +(Math.floor(x / t + 1e-6) * t).toFixed(2);
-    const r1 = pl.resistances[0], s1 = pl.supports[0];
+    const r1 = pl.resistances[0];
+    const a = TA.analyze(bars), has = k => a && a.signals.some(x => x.k === k);
+    const sBelow = pl.supports.find(x => x.p < p - 0.2 * at);
+    const structStop = rd(sBelow ? sBelow.p - 0.5 * at : p - 2 * at);   // điểm dừng theo cấu trúc giá hiện tại
     const why = [];
-    let act, tone;
-    if (p < trail) {
-      act = plp < 0 ? 'Bán cắt lỗ' : 'Bán chốt lời (giá thủng điểm dừng)'; tone = -2;
-      why.push(`Giá ${p.toFixed(2)} đã xuống dưới điểm dừng ${rd(trail).toFixed(2)}${hc > cost ? ` (đỉnh từ lúc mua ${hc.toFixed(2)} trừ 2,5×ATR)` : ' (giá vốn trừ 2×ATR, tối đa −8%)'}.`);
-    } else if (sb === 0 && pl.trend === 'down') {
-      act = 'Giảm tỷ trọng'; tone = -1; why.push('Mã đang trong xu hướng giảm và tín hiệu kỹ thuật tiêu cực.');
-    } else if (mr != null && mr <= 1 && plp < 0 && pl.trend !== 'up') {
-      act = 'Hạ tỷ trọng, giữ chặt điểm dừng'; tone = -1; why.push('Thị trường chung đang giảm, mã chưa có xu hướng tăng và đang lỗ.');
-    } else if (plp >= 15 && (pl.rsi > 70 || (r1 && r1.p - p < at))) {
-      act = 'Chốt lời một phần'; tone = 0; why.push(`Đang lãi ${plp.toFixed(1)}%${pl.rsi > 70 ? `, RSI ${pl.rsi.toFixed(0)} quá mua` : ''}${r1 && r1.p - p < at ? `, giá sát kháng cự ${r1.p.toFixed(2)}` : ''}.`);
-    } else if (pl.trend === 'up' && sb === 2 && plp >= 0 && (mr == null || mr >= 2)) {
-      act = 'Nắm giữ, có thể mua thêm'; tone = 1; why.push('Xu hướng tăng, tín hiệu tích cực và đang có lãi.');
-      if (pl.pull) why.push(`Nếu mua thêm, nên chờ giá về vùng ${pl.pull.lo.toFixed(2)}–${pl.pull.hi.toFixed(2)}; không bình quân giá xuống khi mã đang lỗ.`);
-    } else if (pl.trend === 'up') {
-      act = 'Nắm giữ'; tone = 1; why.push('Xu hướng tăng vẫn còn nguyên.');
+    let act, tone, stop, mode;
+
+    if (age <= 3) {
+      // Mới mua (≤ 3 phiên): giữ kỷ luật theo giá vốn — dừng lỗ = giá vốn − 2×ATR, tối đa −8%
+      mode = 'new';
+      stop = Math.max(cost - 2 * at, cost * 0.92);
+      if (p < stop) {
+        act = 'Bán cắt lỗ khi hàng về'; tone = -2;
+        why.push(`Mới mua ${age} phiên, giá ${p.toFixed(2)} đã thủng điểm dừng ban đầu ${rd(stop).toFixed(2)} (giá vốn − 2×ATR, tối đa −8%).`);
+        if (mr != null && mr <= 1) why.push(`Thị trường đang giảm mạnh: có thể bán trước 1/2, phần còn lại bán nếu đóng cửa dưới ${structStop.toFixed(2)}.`);
+      } else if (pl.trend === 'up' || sb === 2) { act = 'Nắm giữ theo kế hoạch'; tone = 1; why.push(`Mới mua ${age} phiên, giá vẫn trên điểm dừng ban đầu.`); }
+      else { act = 'Nắm giữ, theo dõi sát'; tone = 0; why.push(`Mới mua ${age} phiên, mã chưa có xu hướng tăng rõ: giữ kỷ luật điểm dừng.`); }
+      if (age < 2) why.push('Cổ phiếu chưa về tài khoản (chưa đủ T+2), chưa bán được.');
     } else {
-      act = 'Nắm giữ, theo dõi sát'; tone = 0; why.push(pl.trend === 'down' ? 'Xu hướng đang yếu, sẵn sàng bán nếu thủng điểm dừng.' : 'Xu hướng chưa rõ ràng.');
+      // Đã nắm giữ > 3 phiên: đánh giá lại hoàn toàn theo thị trường hiện tại, giá vốn chỉ để tính lãi/lỗ
+      mode = 'current';
+      stop = structStop;
+      if (pl.trend === 'up') stop = Math.max(structStop, rd(p - 2.5 * at));
+      if (has('breakdown') && a.volRatio >= 1.3) {
+        act = 'Hạ tỷ trọng'; tone = -1; why.push('Giá vừa thủng đáy 20 phiên kèm khối lượng lớn: áp lực bán mạnh.');
+      } else if (pl.trend === 'down' && sb === 0) {
+        if (mr != null && mr <= 1) { act = r1 ? `Hạ tỷ trọng khi giá hồi lên ${r1.p.toFixed(2)}` : 'Hạ tỷ trọng khi có nhịp hồi'; tone = -1; why.push('Mã đang giảm cùng thị trường. Sau các đợt giảm mạnh thị trường thường có nhịp hồi 1–2 tuần, nên tận dụng nhịp hồi để bán bớt thay vì bán dồn ở đáy.'); }
+        else { act = 'Giảm tỷ trọng'; tone = -1; why.push('Thị trường không xấu nhưng mã vẫn giảm và tín hiệu tiêu cực: mã yếu hơn mặt bằng chung.'); }
+      } else if (pl.rsi > 72 || (plp >= 10 && r1 && r1.p - p < 0.8 * at)) {
+        act = 'Chốt lời một phần'; tone = 0;
+        why.push(pl.rsi > 72 ? `RSI ${pl.rsi.toFixed(0)}: đang quá mua.` : `Giá sát kháng cự ${r1.p.toFixed(2)}.`);
+      } else if (pl.trend === 'up' && sb === 2 && st && st.rs20 > 0) {
+        if (mr == null || mr >= 2) { act = plp >= 0 ? 'Nắm giữ, có thể mua thêm' : 'Nắm giữ'; tone = 1; why.push('Xu hướng tăng, tín hiệu tích cực, mạnh hơn thị trường.'); if (plp >= 0 && pl.pull) why.push(`Nếu mua thêm, chờ giá về vùng ${pl.pull.lo.toFixed(2)}–${pl.pull.hi.toFixed(2)}.`); }
+        else { act = 'Nắm giữ'; tone = 1; why.push('Mã khoẻ hơn thị trường dù VN-Index đang yếu: tiếp tục giữ, chưa mua thêm.'); }
+      } else if (pl.trend === 'up') { act = 'Nắm giữ'; tone = 1; why.push('Xu hướng tăng vẫn còn.'); }
+      else if (pl.trend === 'down') { act = 'Nắm giữ, theo dõi sát'; tone = 0; why.push('Xu hướng giảm nhưng tín hiệu chưa tiêu cực hẳn.'); }
+      else { act = 'Nắm giữ, theo dõi'; tone = 0; why.push('Xu hướng chưa rõ ràng.'); }
+      why.push(`Bán nếu giá đóng cửa dưới ${rd(stop).toFixed(2)}${sBelow && stop === structStop ? ` (dưới hỗ trợ ${sBelow.p.toFixed(2)})` : pl.trend === 'up' ? ' (điểm dừng động: giá − 2,5×ATR)' : ''}.${tone <= 0 && r1 ? ` Có thể bán bớt khi hồi lên ${r1.p.toFixed(2)}.` : ''}`);
     }
     if (st && st.rs20 != null) why.push(`20 phiên qua ${st.rs20 >= 0 ? 'mạnh hơn' : 'yếu hơn'} VN-Index ${Math.abs(st.rs20).toFixed(1)} điểm %.`);
     if (secQuad) why.push(`Ngành ${secName}: ${secQuad}.`);
     if (st && st.marketLabel) why.push(`VN-Index đang ở trạng thái ${st.marketLabel}.`);
     const tp = pl.resistances.filter(x => x.p > p).slice(0, 2).map(x => x.p);
-    const t2Busy = d ? bizDaysBetween(d, today) < 2 : false;
-    if (t2Busy && tone < 0) why.push('Lưu ý: cổ phiếu chưa về tài khoản (chưa đủ T+2), chưa bán được.');
-    out.hold = { cost, date: d, plp, action: act, tone, why, stop: rd(trail), stopPct: (trail / p - 1) * 100, highSince: hc, takeProfit: tp, support: s1 ? s1.p : null, t2: t2Busy };
+    const basis = mode === 'new' ? `Mới mua ${age} phiên: áp dụng điểm dừng ban đầu theo giá vốn.` : `Đã giữ ${age >= 99 ? 'nhiều' : age} phiên: đánh giá theo diễn biến thị trường hiện tại, giá vốn chỉ để tính lãi/lỗ.`;
+    out.hold = { cost, date: d, age, mode, basis, plp, action: act, tone, why, stop: rd(stop), stopPct: (stop / p - 1) * 100, takeProfit: tp, support: sBelow ? sBelow.p : null, t2: age < 2 };
   }
   return out;
 }
