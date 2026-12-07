@@ -392,7 +392,7 @@ async function stockStat(sym) {
     else if (sb === 1) act = 'Thị trường thuận lợi nhưng mã chưa có tín hiệu: chờ xác nhận rồi mới mua';
     else { act = 'Mã đi ngược thị trường tăng (nhóm có kết quả kém nhất khi kiểm định): tránh mua, cân nhắc bán nếu đang giữ'; tone = -1; }
   } else if (mr === 2) {
-    if (sb === 0) { act = 'Thị trường đi ngang, mã yếu thường giảm tiếp: tránh mua, cân nhắc giảm tỷ trọng'; tone = -1; }
+    if (sb === 0) { act = 'Thị trường đi ngang, mã yếu thường giảm tiếp: tránh mua, cân nhắc bán bớt'; tone = -1; }
     else if (sb === 2 && rs20 > 0) { act = 'Thị trường đi ngang, mã mạnh hơn chung: chỉ mua thăm dò tỷ trọng nhỏ'; tone = 1; }
     else act = 'Thị trường đi ngang: quan sát, chưa có lợi thế rõ';
   } else if (mr === 1) {
@@ -605,6 +605,7 @@ const NEWS_NEG = ['lo rong', 'bao lo', 'lo luy ke', 'thua lo', 'lo nang', 'loi n
   'dieu tra', 'sai pham', 'vi pham', 'xu phat', 'bi phat', 'canh bao', 'kiem soat', 'han che giao dich', 'no xau', 'cham tra', 'cham thanh toan', 'ban thao', 'giam san', 'nam san',
   'thoai von', 'ban rong', 'khoi ngoai ban', 'dang ky ban', 'lanh dao ban', 'tam ngung', 'ha bac', 'ha muc tin nhiem', 'cat giam', 'tieu cuc', 'rui ro', 'ap luc ban', 'call margin', 'giai chap', 'tang lai suat'];
 const NEWS_SEVERE = ['khoi to', 'bi bat', 'bat tam giam', 'tam giam', 'huy niem yet', 'dinh chi giao dich', 'pha san', 'vo no', 'cuong che', 'truy na', 'lua dao', 'thao tung'];
+const SEV_VI = { 'khoi to': 'khởi tố', 'bi bat': 'bị bắt', 'bat tam giam': 'bắt tạm giam', 'tam giam': 'tạm giam', 'huy niem yet': 'huỷ niêm yết', 'dinh chi giao dich': 'đình chỉ giao dịch', 'pha san': 'phá sản', 'vo no': 'vỡ nợ', 'cuong che': 'cưỡng chế', 'truy na': 'truy nã', 'lua dao': 'lừa đảo', 'thao tung': 'thao túng' };
 const foldL = t => fold(t).toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ');
 function sentOf(text) {
   const f = ' ' + foldL(text) + ' ';
@@ -619,7 +620,7 @@ function newsScore(items, days = 14) {
     const r = sentOf(it.title + ' ' + (it.desc || '')), wt = Math.exp(-Math.max(0, age) / 5);
     if (!r.pos.length && !r.neg.length && !r.sev.length) continue;
     ws += r.s * wt; w += wt;
-    if (r.sev.length && age <= 30 && !severe) severe = { title: it.title, url: it.url, kw: r.sev[0] };
+    if (r.sev.length && age <= 30 && !severe) severe = { title: it.title, url: it.url, kw: SEV_VI[r.sev[0]] || r.sev[0] };
     if (r.s < 0) flags.push({ title: it.title, url: it.url, src: it.src, t: it.t, kw: [...r.sev, ...r.neg].slice(0, 2) });
     else if (r.s > 0) good.push({ title: it.title, url: it.url, src: it.src, t: it.t, kw: r.pos.slice(0, 2) });
   }
@@ -690,16 +691,21 @@ async function tradePlan(sym, cost, date) {
   const sc = scoreFor(sym, bars, pl, a0, ctx, q0.quad, nsc);
   let simBrk = null;
   if (pl.brk && pl.brk.t1 > pl.brk.entry) simBrk = TA.simPlan(bars, (pl.brk.t1 - pl.brk.entry) / pl.brk.entry, (pl.brk.entry - pl.brk.stop) / pl.brk.entry, 20, 'up');
-  // Mức độ phù hợp để mua mới: theo Điểm Sóng (đã gồm xu hướng, dòng tiền, ngành, thị trường, xác suất, định giá)
+  // Mua mới: xét đồng thời toàn bộ điều kiện (xu hướng ngày/tuần, tín hiệu, sức mạnh, dòng tiền, RSI, vị trí giá,
+  // lãi/rủi ro, lịch sử của chính mã, ngành, tin tức, lãi/lỗ doanh nghiệp, Điểm Sóng, thị trường)
+  const ra0 = (cache.get('r:' + sym) || {}).v;
+  const chk = buyChecks({ pl, a: a0, sb, rs20: st && st.rs20, quad: q0.quad, ss: sc, nsc, ra: ra0, mr });
   let buyView, buyTone;
-  if (sc.tone >= 2) { buyView = mr != null && mr <= 1 ? 'Có thể mua thăm dò (mã mạnh nhưng thị trường yếu, tỷ trọng nhỏ)' : 'Có thể mua theo kế hoạch'; buyTone = 1; }
-  else if (sc.tone === 1) { buyView = pl.trend === 'up' ? 'Mua thăm dò / tích luỹ ở vùng mua' : 'Chỉ mua gần hỗ trợ, tỷ trọng nhỏ'; buyTone = 1; }
-  else if (sc.tone === 0) { buyView = pl.trend === 'up' ? 'Chờ điều chỉnh về vùng mua' : 'Theo dõi, chờ tín hiệu xác nhận'; buyTone = 0; }
-  else { buyView = 'Chưa nên mua'; buyTone = -1; }
-  if (pl.rsi > 75 && buyTone > 0) { buyView = 'Đang quá mua: chờ điều chỉnh rồi mới mua'; buyTone = 0; }
+  if (chk.all) { buyView = chk.marketWeak ? 'Đủ điều kiện mua, nhưng thị trường đang giảm: chỉ mua thăm dò, tỷ trọng nhỏ' : 'Đủ điều kiện mua theo kế hoạch'; buyTone = 1; }
+  else if (chk.hardMiss.length) { buyView = 'Chưa nên mua'; buyTone = -1; }
+  else if (chk.miss.length <= 3) { buyView = `Chờ: còn thiếu ${chk.miss.length} điều kiện`; buyTone = 0; }
+  else { buyView = `Chưa nên mua: thiếu ${chk.miss.length} điều kiện`; buyTone = -1; }
+  // mức giá cần vượt để mã khoẻ lên (khi chưa nên mua)
+  const waitAbove = pl.trend !== 'up' ? +(Math.max(pl.ma20 || 0, pl.ma50 || 0)).toFixed(2) : null;
   const out = { symbol: sym, name: s.n, sector: secName, sectorQuad: secQuad, marketLabel: st && st.marketLabel, stockLabel: st && st.stockLabel, rs20: st && st.rs20, plan: pl, buyView, buyTone,
     score: { total: sc.total, tier: sc.tier, tone: sc.tone, parts: sc.parts, hasFund: sc.hasFund }, weekly: sc.wk, cmf: sc.cmf, obv: sc.obv, simPull: sc.sim, simBrk,
-    beta: st && st.beta, corr: st && st.corr, rs60: st && st.rs60, quad: q0.quad, news: nsc };
+    beta: st && st.beta, corr: st && st.corr, rs60: st && st.rs60, quad: q0.quad, news: nsc,
+    checks: chk.list.map(x => ({ t: x.t, ok: x.ok, hard: !!x.hard, soft: !!x.soft })), waitAbove };
   if (nsc.severe) { out.buyView = `Tránh: có tin rất xấu (“${nsc.severe.kw}”)`; out.buyTone = -1; }
 
   if (cost > 0) {
@@ -714,7 +720,7 @@ async function tradePlan(sym, cost, date) {
     const why = [];
     let act, tone, stop, mode;
 
-    if (nsc.severe) why.push(`⚠ Tin rất xấu gần đây: “${nsc.severe.title}”. Rủi ro cao, nên cân nhắc giảm mạnh tỷ trọng.`);
+    if (nsc.severe) why.push(`⚠ Tin rất xấu gần đây: “${nsc.severe.title}”. Rủi ro cao, nên cân nhắc bán phần lớn.`);
     else if (nsc.label === 'Tiêu cực' && nsc.flags[0]) why.push(`Tin gần đây nghiêng tiêu cực: “${nsc.flags[0].title}”.`);
     else if (nsc.label === 'Tích cực' && nsc.good[0]) why.push(`Tin gần đây tích cực: “${nsc.good[0].title}”.`);
     if (age <= 3) {
@@ -734,17 +740,17 @@ async function tradePlan(sym, cost, date) {
       stop = structStop;
       if (pl.trend === 'up') stop = Math.max(structStop, rd(p - 2.5 * at));
       if (nsc.severe) {
-        act = 'Giảm mạnh tỷ trọng (tin rất xấu)'; tone = -2;
+        act = 'Bán phần lớn ngay (tin rất xấu)'; tone = -2;
       } else if (has('breakdown') && a.volRatio >= 1.3) {
-        act = 'Hạ tỷ trọng'; tone = -1; why.push('Giá vừa thủng đáy 20 phiên kèm khối lượng lớn: áp lực bán mạnh.');
+        act = 'Bán bớt ngay'; tone = -1; why.push('Giá vừa thủng đáy 20 phiên kèm khối lượng lớn: áp lực bán mạnh.');
       } else if (pl.trend === 'down' && sb === 0) {
-        if (mr != null && mr <= 1) { act = r1 ? `Hạ tỷ trọng khi giá hồi lên ${r1.p.toFixed(2)}` : 'Hạ tỷ trọng khi có nhịp hồi'; tone = -1; why.push('Mã đang giảm cùng thị trường. Sau các đợt giảm mạnh thị trường thường có nhịp hồi 1–2 tuần, nên tận dụng nhịp hồi để bán bớt thay vì bán dồn ở đáy.'); }
-        else { act = 'Giảm tỷ trọng'; tone = -1; why.push('Thị trường không xấu nhưng mã vẫn giảm và tín hiệu tiêu cực: mã yếu hơn mặt bằng chung.'); }
+        if (mr != null && mr <= 1) { act = r1 ? `Bán bớt khi giá hồi lên ${r1.p.toFixed(2)}` : 'Bán bớt khi có nhịp hồi'; tone = -1; why.push('Mã đang giảm cùng thị trường. Sau các đợt giảm mạnh thị trường thường có nhịp hồi 1–2 tuần, nên tận dụng nhịp hồi để bán bớt thay vì bán dồn ở đáy.'); }
+        else { act = 'Bán bớt ngay'; tone = -1; why.push('Thị trường không xấu nhưng mã vẫn giảm và tín hiệu tiêu cực: mã yếu hơn mặt bằng chung.'); }
       } else if (pl.rsi > 72 || (plp >= 10 && r1 && r1.p - p < 0.8 * at)) {
         act = 'Chốt lời một phần'; tone = 0;
         why.push(pl.rsi > 72 ? `RSI ${pl.rsi.toFixed(0)}: đang quá mua.` : `Giá sát kháng cự ${r1.p.toFixed(2)}.`);
       } else if (sc.total < 35 && pl.trend !== 'up') {
-        act = 'Giảm tỷ trọng'; tone = -1; why.push(`Điểm Sóng chỉ ${sc.total}/100: hầu hết các yếu tố (xu hướng, dòng tiền, sức mạnh, ngành) đều yếu.`);
+        act = 'Bán bớt ngay'; tone = -1; why.push(`Điểm Sóng chỉ ${sc.total}/100: hầu hết các yếu tố (xu hướng, dòng tiền, sức mạnh, ngành) đều yếu.`);
       } else if (pl.trend === 'up' && sb === 2 && st && st.rs20 > 0) {
         if (mr == null || mr >= 2) { act = plp >= 0 ? 'Nắm giữ, có thể mua thêm' : 'Nắm giữ'; tone = 1; why.push('Xu hướng tăng, tín hiệu tích cực, mạnh hơn thị trường.'); if (plp >= 0 && pl.pull) why.push(`Nếu mua thêm, chờ giá về vùng ${pl.pull.lo.toFixed(2)}–${pl.pull.hi.toFixed(2)}.`); }
         else { act = 'Nắm giữ'; tone = 1; why.push('Mã khoẻ hơn thị trường dù VN-Index đang yếu: tiếp tục giữ, chưa mua thêm.'); }
@@ -765,9 +771,35 @@ async function tradePlan(sym, cost, date) {
   return out;
 }
 
+/* ---------- bảng điều kiện mua: xét đồng thời mọi yếu tố ----------
+   hard: thiếu là KHÔNG mua; còn lại thiếu thì "chờ"; soft (thị trường) chỉ giảm tỷ trọng */
+function buyChecks({ pl, a, sb, rs20, quad, ss, nsc, ra, mr }) {
+  const p = pl.price, at = pl.atr, sim = ss && ss.sim, wk = ss && ss.wk, sig = k => a && a.signals.some(x => x.k === k);
+  const inZone = !!(pl.pull && p <= pl.pull.hi + 0.5 * at && p >= pl.pull.lo - 0.3 * at);
+  const breakout = !!(sig('breakout') && a.volRatio != null && a.volRatio >= 1.5);
+  const c = [
+    { k: 'trend', hard: 1, ok: pl.trend === 'up', t: 'Xu hướng ngày tăng (giá > MA20 > MA50)' },
+    { k: 'week', ok: !wk || !wk.down, t: 'Xu hướng tuần không giảm' },
+    { k: 'signal', hard: 1, ok: sb === 2, t: 'Tín hiệu kỹ thuật tích cực' },
+    { k: 'rs', ok: rs20 != null && rs20 > 0, t: 'Mạnh hơn VN-Index 20 phiên' },
+    { k: 'flow', ok: !ss || ss.cmf == null || ss.cmf >= 0, t: 'Dòng tiền đang vào (CMF ≥ 0)' },
+    { k: 'rsi', ok: pl.rsi == null || pl.rsi <= 72, t: 'Chưa quá mua (RSI ≤ 72)' },
+    { k: 'entry', ok: inZone || breakout, t: breakout ? 'Vừa vượt đỉnh kèm khối lượng lớn' : 'Giá đang ở vùng mua' },
+    { k: 'rr', ok: breakout || !pl.pull || pl.pull.rr >= 1.5, t: 'Lãi/rủi ro ≥ 1,5 (kháng cự không quá gần)' },
+    { k: 'hist', ok: !sim || sim.n < 20 || sim.win >= 35 || sim.exp >= 0, t: 'Lịch sử kiểu mua này ở mã này không thua lỗ' },
+    { k: 'sector', ok: !quad || quad === 'lead' || quad === 'improve', t: 'Ngành dẫn dắt hoặc đang mạnh lên' },
+    { k: 'news', hard: 1, ok: !(nsc && (nsc.severe || nsc.label === 'Tiêu cực')), t: 'Không có tin tiêu cực' },
+    { k: 'fund', ok: !ra || ra.pe == null || ra.pe > 0, t: 'Doanh nghiệp đang có lãi (P/E dương)' },
+    { k: 'score', ok: !ss || ss.total >= 62, t: 'Điểm Sóng ≥ 62' },
+    { k: 'market', soft: 1, ok: mr == null || mr >= 2, t: 'VN-Index không trong xu hướng giảm' },
+  ];
+  const miss = c.filter(x => !x.ok && !x.soft), hardMiss = miss.filter(x => x.hard);
+  return { list: c, miss, hardMiss, all: !miss.length, marketWeak: mr != null && mr <= 1, inZone, breakout };
+}
+
 /* ---------- phân loại cổ phiếu: nên mua / chờ / theo dõi / tránh ---------- */
 const CATS = [
-  { k: 'buy', t: 'Đủ điều kiện mua', d: 'Xu hướng tăng, tín hiệu tích cực, mạnh hơn thị trường, giá đang ở vùng mua hoặc vừa vượt đỉnh kèm khối lượng lớn.' },
+  { k: 'buy', t: 'Đủ điều kiện mua', d: 'Xu hướng tăng, tín hiệu tích cực, mạnh hơn thị trường, ngành đang dẫn dắt/mạnh lên/trung tính, giá đang ở vùng mua hoặc vừa vượt đỉnh kèm khối lượng lớn.' },
   { k: 'wait', t: 'Chờ điểm mua', d: 'Mã khoẻ nhưng giá đã chạy xa vùng mua hoặc đang quá mua: chờ điều chỉnh về vùng mua.' },
   { k: 'watch', t: 'Theo dõi, sắp có tín hiệu', d: 'Đang tích luỹ sát kháng cự hoặc vừa có tín hiệu đảo chiều sớm: mua khi vượt điểm xác nhận.' },
   { k: 'avoid', t: 'Chưa nên mua', d: 'Xu hướng giảm hoặc tín hiệu kỹ thuật tiêu cực.' },
@@ -794,20 +826,25 @@ async function classify() {
         const breakout = sig('breakout') && a.volRatio != null && a.volRatio >= 1.5;
         let cat, why;
         if (pl.trend === 'down' || sb === 0) { cat = 'avoid'; why = pl.trend === 'down' ? 'Giá dưới MA20 và MA50, xu hướng giảm' : 'Tín hiệu kỹ thuật tiêu cực'; }
-        else if (pl.trend === 'up' && sb === 2 && rs20 > 0 && pl.rsi <= 72 && (inZone || breakout) && q.quad !== 'lag') { cat = 'buy'; why = breakout ? `Vượt đỉnh 20 phiên, khối lượng ×${a.volRatio.toFixed(1)}` : `Giá đang trong vùng mua ${pl.pull.lo.toFixed(2)}–${pl.pull.hi.toFixed(2)}`; }
-        else if (pl.trend === 'up' && sb >= 1 && rs20 > 0) { cat = 'wait'; why = pl.rsi > 72 ? `RSI ${pl.rsi.toFixed(0)} quá mua` : pl.pull ? `Cách vùng mua ${Math.abs(pl.pull.dist).toFixed(1)}%` : 'Đã chạy xa hỗ trợ'; }
-        else if ((pl.brk && pl.brk.dist <= 3 && sb >= 1 && p > pl.ma20) || ((sig('macdUp') || sig('golden')) && rs20 > -5)) { cat = 'watch'; why = pl.brk && pl.brk.dist <= 3 ? `Cách điểm vượt ${pl.brk.entry.toFixed(2)} chỉ ${pl.brk.dist.toFixed(1)}%` : sig('golden') ? 'MA20 vừa cắt lên MA50' : 'MACD vừa cắt lên'; }
-        else return { skip: 1 };
+        const candidate = !cat && pl.trend === 'up' && sb >= 1;
+        const nearBrk = pl.brk && pl.brk.dist <= 3 && sb >= 1 && p > pl.ma20, early = (sig('macdUp') || sig('golden')) && rs20 > -5;
+        if (!cat && !candidate && !nearBrk && !early) return { skip: 1 };
         if (cat !== 'avoid') await ratios(s.s).catch(() => null);
         const nsc = await stockNewsScore(s.s, cat !== 'avoid');
         const ss = scoreFor(s.s, bars, pl, a, ctx, q.quad, nsc);
-        if (nsc.severe && cat !== 'avoid') { cat = 'avoid'; why = `Tin rất xấu: “${nsc.severe.title.slice(0, 80)}”`; }
-        if (cat === 'buy' && ss.total < 60) { cat = 'wait'; why += ` · Điểm Sóng ${ss.total} chưa đủ cao`; }
-        if (cat === 'buy' && nsc.label === 'Tiêu cực') { cat = 'wait'; why += ' · có tin tiêu cực gần đây'; }
+        const ra = (cache.get('r:' + s.s) || {}).v;
+        const chk = buyChecks({ pl, a, sb, rs20, quad: q.quad, ss, nsc, ra, mr: ctx.mreg });
+        if (nsc.severe) { cat = 'avoid'; why = `Tin rất xấu: “${nsc.severe.title.slice(0, 80)}”`; }
+        else if (!cat && chk.all) { cat = 'buy'; why = chk.breakout ? `Vượt đỉnh 20 phiên, khối lượng ×${a.volRatio.toFixed(1)}` : `Giá đang trong vùng mua ${pl.pull.lo.toFixed(2)}–${pl.pull.hi.toFixed(2)}`; why += ` · đạt đủ ${chk.list.filter(x => !x.soft).length} điều kiện`; }
+        else if (!cat && candidate && !chk.hardMiss.length && chk.miss.length <= 4) { cat = 'wait'; why = 'Còn thiếu: ' + chk.miss.map(x => x.t.split(' (')[0].toLowerCase()).join('; '); }
+        else if (!cat && candidate && chk.hardMiss.some(x => x.k === 'news')) { cat = 'avoid'; why = `Tin tiêu cực gần đây${nsc.flags[0] ? ': “' + nsc.flags[0].title.slice(0, 70) + '”' : ''}`; }
+        else if (!cat && (nearBrk || early)) { cat = 'watch'; why = nearBrk ? `Cách điểm vượt ${pl.brk.entry.toFixed(2)} chỉ ${pl.brk.dist.toFixed(1)}%` : sig('golden') ? 'MA20 vừa cắt lên MA50' : 'MACD vừa cắt lên'; if (chk.miss.length) why += ` · còn thiếu ${chk.miss.length} điều kiện`; }
+        else if (!cat) return { skip: 1 };
         const pick = a.score + (rs20 != null ? Math.max(-3, Math.min(3, rs20 / 4)) : 0) + (exp5 != null ? exp5 * 2 : 0) + (q.quad === 'lead' ? 1 : q.quad === 'improve' ? 0.5 : q.quad === 'lag' ? -1 : 0);
         return { s: s.s, ex: s.ex, n: s.n, sec: q.name || '', quad: q.quad, quadLabel: q.label || '', last: p, ref: s.ref, ceil: s.ceil, floor: s.floor, pct: s.pct, val: s.val,
           chg20: a.chg20, rs20, rsi: pl.rsi, verdict: a.verdict, score: a.score, exp5, cat, why, pick, trend: pl.trendLabel,
           sscore: ss.total, stier: ss.tier, stone: ss.tone, cmf: ss.cmf, wk: ss.wk && ss.wk.label, win: ss.sim && ss.sim.win,
+          ok: chk.list.filter(x => !x.soft && x.ok).length, total: chk.list.filter(x => !x.soft).length,
           news: nsc.n ? { label: nsc.label, severe: !!nsc.severe, flag: nsc.flags[0] && nsc.flags[0].title } : null,
           pull: pl.pull && { lo: pl.pull.lo, hi: pl.pull.hi, stop: pl.pull.stop, t1: pl.pull.t1, rr: pl.pull.rr }, brk: pl.brk && { entry: pl.brk.entry, stop: pl.brk.stop, t1: pl.brk.t1 } };
       } catch { return null; }
@@ -867,7 +904,7 @@ async function portfolioReport(raw) {
   if (trendMix.down > 0.5) add(-1, `${(trendMix.down * 100).toFixed(0)}% giá trị danh mục nằm ở các mã xu hướng giảm: danh mục đang ngược pha, cần hạ rủi ro.`);
   else if (trendMix.up > 0.5) add(1, `${(trendMix.up * 100).toFixed(0)}% giá trị danh mục nằm ở các mã xu hướng tăng.`);
   const riskPct = value ? risk / value * 100 : 0;
-  add(riskPct > 12 ? -1 : riskPct > 7 ? 0 : 1, `Nếu tất cả các mã chạm điểm dừng, danh mục mất khoảng ${riskPct.toFixed(1)}% giá trị (${Math.round(risk).toLocaleString('vi-VN')} đ).${riskPct > 12 ? ' Mức rủi ro cao: nên giảm tỷ trọng hoặc nâng điểm dừng.' : ''}`);
+  add(riskPct > 12 ? -1 : riskPct > 7 ? 0 : 1, `Nếu tất cả các mã chạm điểm dừng, danh mục mất khoảng ${riskPct.toFixed(1)}% giá trị (${Math.round(risk).toLocaleString('vi-VN')} đ).${riskPct > 12 ? ' Mức rủi ro cao: nên bán bớt hoặc nâng điểm dừng.' : ''}`);
   if (top && top.w > 0.35) add(-1, `${top.h.s} chiếm ${(top.w * 100).toFixed(0)}% danh mục: quá tập trung vào một mã.`);
   const bigSec = secs[0]; if (bigSec && bigSec.w > 0.45 && secs.length > 0) add(-1, `Ngành ${bigSec.name} chiếm ${(bigSec.w * 100).toFixed(0)}% danh mục: rủi ro tập trung ngành.`);
   const lagW = secs.filter(g => g.info && g.info.quad === 'lag').reduce((a, g) => a + g.w, 0);
@@ -958,6 +995,7 @@ function stockText({ s, st, ra, a }) {
   if (x0.tp) {
     const pl = x0.tp.plan, f = v => v.toFixed(2);
     const k = [`**Kế hoạch giao dịch tham khảo** (xu hướng ${pl.trendLabel.toLowerCase()}; ${x0.tp.buyView.toLowerCase()}):`];
+    if (x0.tp.checks) { const miss = x0.tp.checks.filter(c => !c.ok && !c.soft); k.push(`• Điều kiện mua: đạt ${x0.tp.checks.filter(c => c.ok && !c.soft).length}/${x0.tp.checks.filter(c => !c.soft).length}${miss.length ? '; còn thiếu: ' + miss.map(c => c.t.split(' (')[0].toLowerCase()).join(', ') : ''}.`); }
     if (pl.pull) k.push(`• Mua khi điều chỉnh về **${f(pl.pull.lo)}–${f(pl.pull.hi)}** (${pl.pull.ref}), cắt lỗ ${f(pl.pull.stop)}, mục tiêu ${f(pl.pull.t1)} / ${f(pl.pull.t2)} (lãi/rủi ro ${pl.pull.rr.toFixed(1)}).`);
     if (pl.brk) k.push(`• Mua khi vượt **${f(pl.brk.entry)}** (${pl.brk.ref}) kèm khối lượng ≥ ${Math.round(pl.brk.vol).toLocaleString('vi-VN')} CP, cắt lỗ ${f(pl.brk.stop)}, mục tiêu ${f(pl.brk.t1)}.`);
     if (pl.resistances.length) k.push(`• Vùng bán / chốt lời: ${pl.resistances.map(x => f(x.p)).join(', ')}.`);
