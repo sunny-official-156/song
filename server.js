@@ -650,6 +650,51 @@ async function tradePlan(sym, cost, date) {
   return out;
 }
 
+/* ---------- phân loại cổ phiếu: nên mua / chờ / theo dõi / tránh ---------- */
+const CATS = [
+  { k: 'buy', t: 'Đủ điều kiện mua', d: 'Xu hướng tăng, tín hiệu tích cực, mạnh hơn thị trường, giá đang ở vùng mua hoặc vừa vượt đỉnh kèm khối lượng lớn.' },
+  { k: 'wait', t: 'Chờ điểm mua', d: 'Mã khoẻ nhưng giá đã chạy xa vùng mua hoặc đang quá mua: chờ điều chỉnh về vùng mua.' },
+  { k: 'watch', t: 'Theo dõi, sắp có tín hiệu', d: 'Đang tích luỹ sát kháng cự hoặc vừa có tín hiệu đảo chiều sớm: mua khi vượt điểm xác nhận.' },
+  { k: 'avoid', t: 'Chưa nên mua', d: 'Xu hướng giảm hoặc tín hiệu kỹ thuật tiêu cực.' },
+];
+async function classify() {
+  return cached('classify', inSession() ? 5 * 60e3 : 30 * 60e3, async () => {
+    const b = await getBoard(), ctx = await evalCtx();
+    let secs = null; try { secs = await sectors(); } catch {}
+    const sm = cache.get('sectors');
+    const quadOf = sym => { if (!sm || !secs) return null; const nm = sm.v.names[sm.v.bySym[sym]]; const x = secs.sectors.find(z => z.name === nm); return x ? { name: nm, quad: x.quad, label: x.quadLabel } : { name: nm || '', quad: null, label: '' }; };
+    const list = b.stocks.filter(s => s.val >= 3e9).sort((x, y) => y.val - x.val).slice(0, 250);
+    const rows = await pool(list, 6, async s => {
+      try {
+        const bars = mergeLive((await history(s.s, '1D', 420)).bars, s);
+        const pl = TA.plan(bars, s.ex), a = TA.analyze(bars); if (!pl || !a) return null;
+        const sc = TA.stockScoreSeries(bars), sb = TA.sbIdx(sc[sc.length - 1] ?? 0);
+        const rs20 = a.chg20 != null && ctx.idx20 != null ? a.chg20 - ctx.idx20 : null;
+        let exp5 = null; if (ctx.bt && ctx.mreg != null) { const g = ctx.bt.grid[ctx.mreg][sb][1]; if (g.n >= 100) exp5 = g.avg; }
+        const q = quadOf(s.s) || {}, p = pl.price, at = pl.atr;
+        const sig = k => a.signals.some(x => x.k === k);
+        const inZone = pl.pull && p <= pl.pull.hi + 0.5 * at && p >= pl.pull.lo - 0.3 * at;
+        const breakout = sig('breakout') && a.volRatio != null && a.volRatio >= 1.5;
+        let cat, why;
+        if (pl.trend === 'down' || sb === 0) { cat = 'avoid'; why = pl.trend === 'down' ? 'Giá dưới MA20 và MA50, xu hướng giảm' : 'Tín hiệu kỹ thuật tiêu cực'; }
+        else if (pl.trend === 'up' && sb === 2 && rs20 > 0 && pl.rsi <= 72 && (inZone || breakout) && q.quad !== 'lag') { cat = 'buy'; why = breakout ? `Vượt đỉnh 20 phiên, khối lượng ×${a.volRatio.toFixed(1)}` : `Giá đang trong vùng mua ${pl.pull.lo.toFixed(2)}–${pl.pull.hi.toFixed(2)}`; }
+        else if (pl.trend === 'up' && sb >= 1 && rs20 > 0) { cat = 'wait'; why = pl.rsi > 72 ? `RSI ${pl.rsi.toFixed(0)} quá mua` : pl.pull ? `Cách vùng mua ${Math.abs(pl.pull.dist).toFixed(1)}%` : 'Đã chạy xa hỗ trợ'; }
+        else if ((pl.brk && pl.brk.dist <= 3 && sb >= 1 && p > pl.ma20) || ((sig('macdUp') || sig('golden')) && rs20 > -5)) { cat = 'watch'; why = pl.brk && pl.brk.dist <= 3 ? `Cách điểm vượt ${pl.brk.entry.toFixed(2)} chỉ ${pl.brk.dist.toFixed(1)}%` : sig('golden') ? 'MA20 vừa cắt lên MA50' : 'MACD vừa cắt lên'; }
+        else return null;
+        const pick = a.score + (rs20 != null ? Math.max(-3, Math.min(3, rs20 / 4)) : 0) + (exp5 != null ? exp5 * 2 : 0) + (q.quad === 'lead' ? 1 : q.quad === 'improve' ? 0.5 : q.quad === 'lag' ? -1 : 0);
+        return { s: s.s, ex: s.ex, n: s.n, sec: q.name || '', quad: q.quad, quadLabel: q.label || '', last: p, ref: s.ref, ceil: s.ceil, floor: s.floor, pct: s.pct, val: s.val,
+          chg20: a.chg20, rs20, rsi: pl.rsi, verdict: a.verdict, score: a.score, exp5, cat, why, pick, trend: pl.trendLabel,
+          pull: pl.pull && { lo: pl.pull.lo, hi: pl.pull.hi, stop: pl.pull.stop, t1: pl.pull.t1, rr: pl.pull.rr }, brk: pl.brk && { entry: pl.brk.entry, stop: pl.brk.stop, t1: pl.brk.t1 } };
+      } catch { return null; }
+    });
+    const ok = rows.filter(Boolean);
+    const groups = CATS.map(c => ({ ...c, rows: ok.filter(r => r.cat === c.k).sort((x, y) => c.k === 'avoid' ? x.pick - y.pick : y.pick - x.pick) }));
+    const mr = ctx.mreg;
+    const note = mr == null ? '' : mr <= 1 ? `VN-Index đang ở trạng thái ${TA.REG[mr]}: nếu mua chỉ nên mua thăm dò từng phần, tỷ trọng nhỏ, luôn đặt cắt lỗ.` : mr === 2 ? 'VN-Index đang đi ngang: ưu tiên mã mạnh hơn thị trường, giữ tỷ trọng vừa phải.' : `VN-Index đang ở trạng thái ${TA.REG[mr]}: bối cảnh thuận lợi cho mua theo xu hướng.`;
+    return { t: Date.now(), scanned: list.length, market: mr == null ? null : TA.REG[mr], marketIdx: mr, note, groups };
+  });
+}
+
 /* ---------- chatbot "Hỏi Sóng" ---------- */
 const f2 = x => x == null || !isFinite(x) ? '—' : (+x).toFixed(2);
 const sp = x => x == null || !isFinite(x) ? '—' : (x > 0 ? '+' : '') + x.toFixed(2) + '%';
@@ -760,7 +805,9 @@ async function chat(q, hist, port) {
   let portAdv = null;
   if (wantPort) portAdv = (await Promise.all(port.slice(0, 20).map(h => tradePlan(cleanSym(h.s), +h.p || 0, String(h.d || '').slice(0, 10)).catch(() => null)))).filter(Boolean);
   const facts = await Promise.all(syms.filter(x => !portAdv).map(stockFacts));
-  const tops = /tang manh|giam manh|top|nong|dang chu y|goi y|nen mua ma nao|ma nao/.test(f) && !/nganh/.test(f);
+  const wantCls = /nen mua|goi y|ma nao|co phieu nao|phan loai|danh sach mua/.test(f) && !/nganh/.test(f) && !syms.length;
+  const cls = wantCls ? await classify().catch(() => null) : null;
+  const tops = /tang manh|giam manh|top|nong|dang chu y/.test(f) && !/nganh/.test(f) && !cls;
   const wantSec = /nganh|dong tien|nhom|sector|song nganh/.test(f);
   const wantNews = /\btin\b|tin tuc|news|su kien|thong tin moi/.test(f);
   const sec = wantSec ? await sectors().catch(() => null) : null;
@@ -776,6 +823,7 @@ async function chat(q, hist, port) {
     const ctx = { thi_truong: mk && { ...mk, series: undefined }, do_rong: br,
       ma: facts.map(x => ({ bang_gia: x.s, ke_hoach_giao_dich: x.tp, nganh: x.sec, nganh_xu_huong: x.secInfo, phan_tich: x.a, so_voi_thi_truong: x.st, co_ban: x.ra, tin_tuc: x.nw.map(n => ({ tieu_de: n.title, tom_tat: n.desc, nguon: n.src, ngay: new Date(n.t).toISOString().slice(0, 10) })) })),
       danh_muc_nguoi_dung: portAdv && portAdv.map(x => ({ ma: x.symbol, so_luong: (port.find(h => cleanSym(h.s) === x.symbol) || {}).q, gia_von: x.hold && x.hold.cost, lai_lo_pct: x.hold && x.hold.plp, khuyen_nghi: x.hold && x.hold.action, ly_do: x.hold && x.hold.why, diem_dung: x.hold && x.hold.stop, chot_loi: x.hold && x.hold.takeProfit, xu_huong: x.plan.trendLabel })),
+      phan_loai_co_phieu: cls && { boi_canh: cls.note, nhom: cls.groups.filter(g => g.k !== 'avoid').map(g => ({ nhom: g.t, ma: g.rows.slice(0, 10).map(r => ({ ma: r.s, nganh: r.sec, ly_do: r.why, gia: r.last, vung_mua: r.pull, diem_vuot: r.brk, rs20: r.rs20, rsi: r.rsi })) })) },
       top: topList, nganh: sec && sec.sectors.map(x => ({ ...x, leaders: x.leaders.map(l => l.s) })),
       ma_trong_nganh_manh: picks && picks.rows.slice(0, 15).map(r => ({ ma: r.s, nganh: r.sec, trang_thai_nganh: r.quadLabel, danh_gia: r.verdict, diem: r.score, rs20: r.rs20, chg20: r.chg20, rsi: r.rsi, ky_vong_5p: r.exp5, tin_hieu: r.signals.map(x => x.t) })),
       tin_thi_truong: nws && nws.items.slice(0, 15).map(n => ({ tieu_de: n.title, tom_tat: n.desc, nguon: n.src, ngay: new Date(n.t).toISOString().slice(0, 16) })) };
@@ -794,11 +842,16 @@ async function chat(q, hist, port) {
     const g = q => sec.sectors.filter(x => x.quad === q).map(x => `${x.name} (${x.leaders.slice(0, 2).map(l => l.s).join(', ')})`);
     parts.push(`**Ngành theo dòng tiền & sức mạnh so với VN-Index:**\n• Dẫn dắt: ${g('lead').join('; ') || '—'}\n• Đang mạnh lên: ${g('improve').join('; ') || '—'}\n• Đang suy yếu: ${g('weak').join('; ') || '—'}\n• Tụt hậu: ${g('lag').join('; ') || '—'}\nNgành nổi bật nhất lúc này: **${sec.sectors[0].name}**, hôm nay ${sp(sec.sectors[0].pct)}${sec.sectors[0].flow ? `, dòng tiền bằng ${sec.sectors[0].flow.toFixed(1)} lần trung bình` : ''}.`);
   }
+  if (cls) {
+    const g = k => cls.groups.find(x => x.k === k).rows, f2b = v => v.toFixed(2);
+    const line = r => `• **${r.s}** (${r.sec || r.ex}): ${r.why}${r.pull ? `; vùng mua ${f2b(r.pull.lo)}–${f2b(r.pull.hi)}, cắt lỗ ${f2b(r.pull.stop)}, mục tiêu ${f2b(r.pull.t1)}` : ''}`;
+    parts.push(`**Phân loại cổ phiếu** (${cls.scanned} mã thanh khoản cao). ${cls.note}\n\n**Đủ điều kiện mua:**\n${g('buy').slice(0, 6).map(line).join('\n') || '• Hiện chưa có mã nào đủ điều kiện.'}\n\n**Chờ điểm mua:**\n${g('wait').slice(0, 5).map(line).join('\n') || '• —'}\n\n**Theo dõi, sắp có tín hiệu:**\n${g('watch').slice(0, 5).map(r => `• **${r.s}**: ${r.why}`).join('\n') || '• —'}\n\nXem đầy đủ ở tab "Gợi ý mua".`);
+  }
   if (portAdv && portAdv.length) parts.push('**Đánh giá danh mục của Anh/chị:**\n' + portAdv.map(x => `• **${x.symbol}**: ${x.hold.action} (lãi/lỗ ${sp(x.hold.plp)}, điểm dừng ${x.hold.stop.toFixed(2)}${x.hold.takeProfit.length ? `, chốt lời quanh ${x.hold.takeProfit.map(v => v.toFixed(2)).join(' / ')}` : ''}). ${x.hold.why[0]}`).join('\n'));
   if (picks && picks.rows.length) parts.push('**Mã nổi bật trong nhóm ngành Dẫn dắt / Đang mạnh lên** (xếp theo kỹ thuật, sức mạnh so với thị trường và kiểm định):\n' + picks.rows.slice(0, 6).map(r => `• **${r.s}** (${r.sec}, ${r.quadLabel}): ${r.verdict}, 1 tháng ${sp(r.chg20)}, RS ${r.rs20 != null ? (r.rs20 > 0 ? '+' : '') + r.rs20.toFixed(1) : '—'}${r.exp5 != null ? `, kỳ vọng 5 phiên ${sp(r.exp5)}` : ''}`).join('\n'));
   if (nws) parts.push('**Tin thị trường mới nhất:**\n' + nws.items.slice(0, 6).map(n => `• ${n.title} (${n.src})`).join('\n'));
-  if (wantMarket && mk && !sec && !nws && !portAdv && (!facts.length || /thi truong|vn-?index/.test(f))) parts.unshift(marketText(mk, br));
-  if (!facts.length && !topList && !sec && !nws && !portAdv && !/thi truong|vn-?index|xu huong|toan canh/.test(f))
+  if (wantMarket && mk && !sec && !nws && !portAdv && !cls && (!facts.length || /thi truong|vn-?index/.test(f))) parts.unshift(marketText(mk, br));
+  if (!facts.length && !topList && !sec && !nws && !portAdv && !cls && !/thi truong|vn-?index|xu huong|toan canh/.test(f))
     parts.unshift('Em chưa thấy mã cổ phiếu nào trong câu hỏi, nên em tóm tắt thị trường trước nhé. Anh/chị gõ mã 3 chữ cái (ví dụ "HPG có nên mua không?") để em phân tích riêng từng mã.');
   if (!parts.length) return { text: 'Em chưa nhận ra mã cổ phiếu trong câu hỏi. Anh/chị gõ mã 3 chữ cái nhé, ví dụ: "HPG có nên mua không?", "so sánh FPT và CMG", "thị trường hôm nay thế nào?", "mã nào đang tăng mạnh?"' };
   return { text: parts.join('\n\n') + DISC, syms, mode: 'rule' };
@@ -887,6 +940,7 @@ async function handle(req, res) {
     }
     if (p === '/api/market') return json(res, await market());
     if (p === '/api/sectors') return json(res, await sectors());
+    if (p === '/api/classify') return json(res, await classify());
     if (p === '/api/plan') return json(res, await tradePlan(cleanSym(q.get('symbol')), parseFloat(q.get('cost')) || 0, String(q.get('date') || '').slice(0, 10)));
     if (p === '/api/sectorpicks') {
       const qs = String(q.get('quad') || 'lead,improve').split(',').filter(x => ['lead', 'improve', 'weak', 'lag'].includes(x));
@@ -948,6 +1002,7 @@ if (require.main === module) {
         await backtest('HOSE', 100).then(r => log(`Kiểm định sẵn sàng: ${r.used} mã`)).catch(e => log('⚠ Kiểm định lỗi:', e.message));
         await Promise.allSettled([sectors(), scan('HOSE', 100), news(), market(), breadth()]);
         await sectorPicks(['lead', 'improve']).catch(() => {});
+        await classify().catch(() => {});
         log('Đã chạy sẵn: ngành, bộ lọc, tin tức, xu hướng');
       }, 2000);
     }).catch(e => log('⚠ Chưa tải được bảng giá:', e.message));

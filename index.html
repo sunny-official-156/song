@@ -65,6 +65,7 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid 
 <nav class="tabs" id="tabs">
   <button data-v="board" class="on">Bảng giá</button>
   <button data-v="port">Danh mục của tôi</button>
+  <button data-v="pick">Gợi ý mua</button>
   <button data-v="market">Toàn cảnh thị trường</button>
   <button data-v="sector">Ngành &amp; dòng tiền</button>
   <button data-v="trend">Xu hướng &amp; chiến lược</button>
@@ -182,6 +183,34 @@ textarea{width:100%;min-height:90px;background:var(--bg);border:1px solid var(--
       <div class="pfadd" style="margin-top:8px"><button class="btn" type="button" id="pfCopy">Sao chép</button><button class="btn" type="button" id="pfImport" style="background:var(--pn2);color:var(--ink);border:1px solid var(--ln)">Nhập</button><span class="mut" id="pfJmsg"></span></div>
     </details>
     <div class="note">Lãi/lỗ chưa trừ phí giao dịch và thuế. Điểm cắt lỗ tham khảo = giá − 2×ATR. Chỉ để theo dõi, không phải khuyến nghị đầu tư.</div>
+  </div>
+</section>
+
+<style>
+.ctx{border-radius:10px;padding:12px 16px;margin:14px 0;font-size:14px;border:1px solid var(--ln)}
+.ctx.g{background:rgba(30,212,124,.1);border-color:rgba(30,212,124,.4)}.ctx.y{background:rgba(243,200,69,.1);border-color:rgba(243,200,69,.4)}.ctx.r{background:rgba(255,79,95,.1);border-color:rgba(255,79,95,.4)}
+.cls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:12px;align-items:start}
+.col h3{display:flex;justify-content:space-between;align-items:center;font-size:15px;color:var(--ink)}
+.col h3 span{font-size:12px;border-radius:999px;padding:2px 9px;background:var(--pn2);color:var(--mut)}
+.col>p{font-size:12px;color:var(--mut);margin:-4px 0 8px}
+.sc{border:1px solid var(--ln);border-radius:9px;padding:9px 11px;margin-bottom:8px;cursor:pointer;background:var(--bg)}
+.sc:hover{border-color:var(--acc)}
+.sc .t{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.sc .t b{font-size:16px}
+.sc .w{font-size:13px;margin:3px 0}.sc .l{font-size:12px;color:var(--mut)}.sc .l b{color:var(--ink);font-weight:600}
+.col.buy{border-top:3px solid var(--up)}.col.wait{border-top:3px solid var(--rf)}.col.watch{border-top:3px solid var(--acc)}
+.more{background:none;border:1px solid var(--ln);border-radius:8px;color:var(--mut);padding:7px;width:100%;cursor:pointer}
+</style>
+<section id="v-pick" class="view">
+  <div class="wrap">
+    <h2>Phân loại cổ phiếu nên mua <span class="mut" style="font-weight:400" id="clsMsg"></span></h2>
+    <div class="bar" style="padding:0">
+      <div class="seg" id="clsEx"><button data-ex="ALL" class="on">Cả 3 sàn</button><button data-ex="HOSE">HOSE</button><button data-ex="HNX">HNX</button><button data-ex="UPCOM">UPCoM</button></div>
+      <select id="clsSec" aria-label="Lọc theo ngành"><option value="">Mọi ngành</option></select>
+    </div>
+    <div class="ctx" id="clsCtx">Đang phân loại khoảng 250 mã thanh khoản cao (lần đầu mất khoảng 30–60 giây)…</div>
+    <div class="cls" id="clsCols"></div>
+    <div class="card" style="margin-top:12px" id="clsAvoid"></div>
+    <div class="note">Cách phân loại: dùng xu hướng (MA20/MA50), điểm kỹ thuật, sức mạnh so với VN-Index 20 phiên, RSI, vị trí so với vùng mua/kháng cự, khối lượng, nhóm ngành và kết quả kiểm định. Trong mỗi nhóm, mã đứng trên là mã hội đủ nhiều yếu tố tốt hơn. Cập nhật mỗi 5 phút trong giờ giao dịch. Chỉ để tham khảo, không phải khuyến nghị đầu tư.</div>
   </div>
 </section>
 <section id="v-market" class="view">
@@ -422,7 +451,7 @@ textarea{width:100%;min-height:90px;background:var(--bg);border:1px solid var(--
 <div id="chat" hidden role="dialog" aria-label="Chatbot Hỏi Sóng">
   <div class="chh"><b>Hỏi Sóng</b><small id="chatMode">trả lời bằng dữ liệu thời gian thực</small><button class="x" id="chatX" title="Đóng" style="width:36px;height:36px">✕</button></div>
   <div id="chatLog"></div>
-  <div class="chs" id="chatSug"><button>Thị trường hôm nay thế nào?</button><button>FPT có nên mua không?</button><button>So sánh HPG và HSG</button><button>Đánh giá danh mục của tôi</button><button>Điểm mua FPT ở đâu?</button><button>Ngành nào đang chạy?</button><button>Nên chọn mã nào trong ngành mạnh?</button><button>Tin tức thị trường hôm nay</button><button>Mã nào đang tăng mạnh?</button><button>VCB đang yếu hay mạnh hơn thị trường?</button></div>
+  <div class="chs" id="chatSug"><button>Thị trường hôm nay thế nào?</button><button>FPT có nên mua không?</button><button>So sánh HPG và HSG</button><button>Hôm nay nên mua mã nào?</button><button>Đánh giá danh mục của tôi</button><button>Điểm mua FPT ở đâu?</button><button>Ngành nào đang chạy?</button><button>Nên chọn mã nào trong ngành mạnh?</button><button>Tin tức thị trường hôm nay</button><button>Mã nào đang tăng mạnh?</button><button>VCB đang yếu hay mạnh hơn thị trường?</button></div>
   <form id="chatF"><input id="chatQ" placeholder="Hỏi về một mã, ví dụ: MWG có nên mua?" autocomplete="off" maxlength="500"><button class="btn" type="submit">Gửi</button></form>
 </div>
 
@@ -1132,6 +1161,38 @@ $('#scFind').addEventListener('submit', async e => {
 $('#scQ').addEventListener('input', e => { S.scanQ = e.target.value.trim(); if (!S.scanQ) S.picked = null; if (S.scan) renderScan(); });
 
 
+
+/* ---- phân loại cổ phiếu ---- */
+let CLS = null, clsEx = 'ALL', clsMore = {};
+async function loadCls() {
+  if (CLS) renderCls();
+  try { const r = await fetch('/api/classify').then(r => r.json()); if (r.error) throw new Error(r.error); CLS = r; renderCls(); }
+  catch (e) { if (!CLS) $('#clsCtx').textContent = 'Không phân loại được: ' + e.message; }
+}
+function renderCls() {
+  const r = CLS; if (!r) return;
+  const sel = $('#clsSec'), cur = sel.value;
+  const secs = [...new Set(r.groups.flatMap(g => g.rows.map(x => x.sec)).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'vi'));
+  sel.innerHTML = '<option value="">Mọi ngành</option>' + secs.map(x => `<option${x === cur ? ' selected' : ''}>${esc(x)}</option>`).join('');
+  const flt = rows => rows.filter(x => (clsEx === 'ALL' || x.ex === clsEx) && (!sel.value || x.sec === sel.value));
+  $('#clsCtx').className = 'ctx ' + (r.marketIdx == null ? '' : r.marketIdx <= 1 ? 'r' : r.marketIdx === 2 ? 'y' : 'g');
+  $('#clsCtx').innerHTML = `<b>Bối cảnh:</b> ${esc(r.note || '')}`;
+  $('#clsMsg').textContent = `· ${r.scanned} mã · cập nhật ${new Date(r.t).toLocaleTimeString('vi-VN')}`;
+  const card = x => `<div class="sc" data-s="${esc(x.s)}"><div class="t"><b class="${cl(x, x.last)}">${esc(x.s)}</b><span class="${cl(x, x.last)}">${P(x.last)} <small class="${sg(x.pct)}">${pc(x.pct)}</small></span></div>
+    <div class="l">${esc(x.sec || x.ex)}${x.quadLabel ? ` · <span class="qd ${esc(x.quad || '')}" style="padding:0 6px">${esc(x.quadLabel)}</span>` : ''} · RS ${x.rs20 == null ? '—' : (x.rs20 > 0 ? '+' : '') + x.rs20.toFixed(1)} · RSI ${x.rsi.toFixed(0)}</div>
+    <div class="w">${esc(x.why)}</div>
+    <div class="l">${x.pull ? `Vùng mua <b class="up">${x.pull.lo.toFixed(2)}–${x.pull.hi.toFixed(2)}</b> · Cắt lỗ <b class="dn">${x.pull.stop.toFixed(2)}</b> · Mục tiêu <b class="rf">${x.pull.t1.toFixed(2)}</b>` : ''}${x.brk ? `${x.pull ? '<br>' : ''}Mua khi vượt <b style="color:var(--acc)">${x.brk.entry.toFixed(2)}</b> · cắt lỗ ${x.brk.stop.toFixed(2)}` : ''}</div></div>`;
+  $('#clsCols').innerHTML = r.groups.filter(g => g.k !== 'avoid').map(g => {
+    const rows = flt(g.rows), n = clsMore[g.k] ? rows.length : 8;
+    return `<div class="card col ${g.k}"><h3>${esc(g.t)}<span>${rows.length}</span></h3><p>${esc(g.d)}</p>${rows.slice(0, n).map(card).join('') || '<div class="mut" style="font-size:13px">Hiện chưa có mã nào.</div>'}${rows.length > n ? `<button class="more" data-more="${g.k}">Xem thêm ${rows.length - n} mã</button>` : ''}</div>`;
+  }).join('');
+  const av = flt(r.groups.find(g => g.k === 'avoid').rows);
+  $('#clsAvoid').innerHTML = `<h3>Chưa nên mua <span class="mut" style="font-weight:400">· ${av.length} mã xu hướng giảm hoặc tín hiệu tiêu cực</span></h3>${av.slice(0, 60).map(x => `<span class="lc dn" data-s="${esc(x.s)}">${esc(x.s)} ${pc(x.pct)}</span>`).join('')}`;
+}
+$('#clsEx').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; clsEx = b.dataset.ex; $$('#clsEx button').forEach(x => x.classList.toggle('on', x === b)); renderCls(); });
+$('#clsSec').addEventListener('change', renderCls);
+['#clsCols', '#clsAvoid'].forEach(id => $(id).addEventListener('click', e => { const m = e.target.closest('[data-more]'); if (m) { clsMore[m.dataset.more] = 1; return renderCls(); } const c = e.target.closest('[data-s]'); if (c) openDetail(c.dataset.s); }));
+setInterval(() => { if (S.view === 'pick') loadCls(); }, 5 * 60e3);
 /* ---- kế hoạch giao dịch ---- */
 const f2 = x => x == null ? '—' : (+x).toFixed(2);
 const TONEC = { 1: 'up', 0: 'rf', '-1': 'dn', '-2': 'dn' };
@@ -1339,7 +1400,7 @@ $('#dPfForm').addEventListener('submit', e => { e.preventDefault(); $('#dPfMsg')
 $('#dAlForm').addEventListener('submit', e => { e.preventDefault(); $('#dPfMsg').textContent = alAdd(D.sym, $('#dAlT').value, $('#dAlV').value); });
 setInterval(() => { if (PF.list.length) pfLoadMeta(); }, 5 * 60e3);
 /* ---- sự kiện ---- */
-const VIEWS = ['board', 'port', 'market', 'sector', 'trend', 'scan', 'news'];
+const VIEWS = ['board', 'port', 'pick', 'market', 'sector', 'trend', 'scan', 'news'];
 function setView(v) {
   S.view = v;
   $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
@@ -1352,6 +1413,7 @@ function setView(v) {
   if (v === 'trend') loadTrend();
   if (v === 'sector') { loadSectors(); loadPicks(); }
   if (v === 'port') { renderPF(); pfLoadMeta(); renderAlerts(); }
+  if (v === 'pick') loadCls();
   if (v === 'news') loadNews();
   if (location.hash.slice(1) !== v) history.replaceState(null, '', '#' + v);
 }
