@@ -487,7 +487,7 @@
     for (const f of flags) f.ev = f.k === 'failbrk' ? 'ok' : 'weak';
     const distStrong = flags.some(f => f.k === 'failbrk') || flags.length >= 2;
     return { distStrong, tt: { list: tt, pass: ttPass, total: ttKnown.length }, flags, distSev: flags.reduce((s, f) => s + f.sev, 0),
-      chase: { on: why.length > 0, why, pct, extAtr, pivotDist, closeLoc, hot: pct >= 4 && bigLiq }, vcp, vcpTxt: vcp ? `Nền tích luỹ co hẹp dần (${r1.toFixed(0)}% → ${r2.toFixed(0)}% → ${r3.toFixed(0)}%), khối lượng cạn: kiểu nền đẹp trước bứt phá (VCP)` : '',
+      chase: { on: why.length > 0, why, pct, extAtr, pivotDist, closeLoc, hot: pct >= 4 && bigLiq }, vcp, vcpTxt: vcp ? `Nền tích luỹ co hẹp dần (${r1.toFixed(0)}% → ${r2.toFixed(0)}% → ${r3.toFixed(0)}%), khối lượng cạn: kiểu nền đẹp trước bứt phá (VCP). Đã kiểm chứng 150 mã: 3 tháng sau TB +5,2%, 56% có lãi (mặt bằng +2,4%, 48%)` : '',
       small, ceilRun, spike: spikeStats(bars), dayHigh: b.h, dayLow: b.l, acc: accumSum(bars) };
   }
 

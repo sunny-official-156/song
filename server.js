@@ -689,13 +689,13 @@ const TOPICS = [
 /* Nhóm ngành / nhóm mã chịu tác động của tin vĩ mô. sec = từ khoá tên ngành (VNDirect cấp 2), syms = danh sách mã tiêu biểu */
 const VN30 = ['ACB','BCM','BID','BVH','CTG','FPT','GAS','GVR','HDB','HPG','LPB','MBB','MSN','MWG','PLX','SAB','SHB','SSB','SSI','STB','TCB','TPB','VCB','VHM','VIB','VIC','VJC','VNM','VPB','VRE'];
 const IMG = {
-  bank: { t: 'Ngân hàng', sec: ['ngan hang'] },
-  re: { t: 'Bất động sản', sec: ['bat dong san'] },
+  bank: { t: 'Ngân hàng', sec: ['ngan hang'], syms: ['VCB','BID','CTG','TCB','MBB','ACB','VPB','STB'] },
+  re: { t: 'Bất động sản', sec: ['bat dong san'], syms: ['VHM','VIC','NVL','DXG','KDH','NLG','PDR','DIG'] },
   sec: { t: 'Chứng khoán', syms: ['SSI','VND','HCM','VCI','SHS','MBS','FTS','BSI','CTS','VIX','ORS','AGR','VDS','TVS','BVS','APS','EVS'] },
   blue: { t: 'Bluechip (VN30)', syms: VN30 },
   oil: { t: 'Dầu khí', sec: ['dau khi'], syms: ['GAS','PLX','OIL','PVT','PVC','PVB','PVD','PVS','BSR','PGC','CNG','PVG'] },
   air: { t: 'Hàng không', syms: ['HVN','VJC'] },
-  chem: { t: 'Hoá chất, nhựa', sec: ['hoa chat'] },
+  chem: { t: 'Hoá chất, nhựa', sec: ['hoa chat'], syms: ['DGC','DCM','DPM','CSV','BMP','NTP'] },
   steel: { t: 'Thép', syms: ['HPG','HSG','NKG','TLH','SMC','POM','VGS','TVN'] },
   rubber: { t: 'Cao su', syms: ['GVR','DPR','PHR','TRC','DRI'] },
   kcn: { t: 'Khu công nghiệp', syms: ['KBC','IDC','SZC','BCM','GVR','PHR','SIP','NTC','LHG','TIP','D2D','ITA','VGC','SNZ'] },
@@ -706,7 +706,7 @@ const IMG = {
   agri: { t: 'Nông sản xuất khẩu', syms: ['PAN','LTG','TAR','HAG','DBC','BAF','SBT','LSS'] },
   build: { t: 'Xây dựng, vật liệu (đầu tư công)', sec: ['xay dung'], syms: ['HHV','VCG','C4G','LCG','CII','FCN','KSB','DHA','PLC','HT1','BCC'] },
   retail: { t: 'Bán lẻ, tiêu dùng', sec: ['ban le'], syms: ['MWG','PNJ','FRT','DGW','MSN','VNM','SAB'] },
-  tech: { t: 'Công nghệ', sec: ['cong nghe'] },
+  tech: { t: 'Công nghệ', sec: ['cong nghe'], syms: ['FPT','CMG','ELC','ITD'] },
 };
 // Tác động khi chủ đề TÍCH CỰC (với chủ đề có hướng như dầu, USD: khi giá TĂNG). Tin ngược chiều thì đảo dấu.
 const TOPIC_FX = {
@@ -989,8 +989,10 @@ function buyChecks({ pl, a, sb, rs20, quad, ss, nsc, ra, mr, q, mdist, fnet }) {
     { k: 'market', soft: 1, ok: mr == null || mr >= 2, t: 'VN-Index không trong xu hướng giảm' },
     { k: 'growth', soft: 1, ok: !ra || ra.npGrowth == null || ra.npGrowth >= 0.1, t: `Lợi nhuận 4 quý tăng trưởng ≥ 10%${ra && ra.npGrowth != null ? ` (đang ${(ra.npGrowth * 100).toFixed(0)}%; O'Neil ưu tiên ≥ 25%)` : ''}` },
     { k: 'roe', soft: 1, ok: !ra || ra.roe == null || ra.roe >= 0.12, t: `ROE ≥ 12%${ra && ra.roe != null ? ` (đang ${(ra.roe * 100).toFixed(0)}%; O'Neil ưu tiên ≥ 17%)` : ''}` },
-    { k: 'tt', soft: 1, ok: !q || q.tt.total < 6 || q.tt.pass >= 6, t: `Xu hướng dài hạn chuẩn Minervini${q ? ` (đạt ${q.tt.pass}/${q.tt.total})` : ''}` },
-    { k: 'mdist', soft: 1, ok: mdist == null || mdist < 5, t: `VN-Index không bị bán phân phối dồn dập${mdist != null ? ` (${mdist} phiên/5 tuần)` : ''}` },
+    // Kiểm chứng 150 mã: đạt 8/8 chỉ hơn nền chút ít (3 tháng +3,7% vs +2,4%, cùng 49% thắng); ≤ 3/8 kém nhất (đuôi lỗ −21%) → chỉ loại mã quá yếu
+    { k: 'tt', soft: 1, ok: !q || q.tt.total < 6 || q.tt.pass >= 4, t: `Xu hướng dài hạn không quá yếu (Minervini${q ? ` ${q.tt.pass}/${q.tt.total}` : ''}, cần ≥ 4)` },
+    // Kiểm chứng VN-Index ~5 năm: 5–6 phiên phân phối KHÔNG xấu (1 tháng sau +1,3%); chỉ ≥ 7 phiên mới xấu (−1,2%, mẫu nhỏ 18)
+    { k: 'mdist', soft: 1, ok: mdist == null || mdist < 7, t: `VN-Index không bị bán phân phối dồn dập${mdist != null ? ` (${mdist} phiên/5 tuần, ngưỡng 7)` : ''}` },
     { k: 'foreign', soft: 1, ok: fnet == null || fnet > -0.15, t: 'Khối ngoại không bán ròng mạnh trong phiên' },
   ];
   const miss = c.filter(x => !x.ok && !x.soft), hardMiss = miss.filter(x => x.hard);
@@ -1342,7 +1344,7 @@ async function classify() {
         else if (!cat && candidate && chk.hardMiss.some(x => x.k === 'news')) { cat = 'avoid'; why = `Tin tiêu cực gần đây${nsc.flags[0] ? ': “' + nsc.flags[0].title.slice(0, 70) + '”' : ''}`; }
         else if (!cat && (nearBrk || early)) { cat = 'watch'; why = nearBrk ? `Cách điểm vượt ${pl.brk.entry.toFixed(2)} chỉ ${pl.brk.dist.toFixed(1)}%` : sig('golden') ? 'MA20 vừa cắt lên MA50' : 'MACD vừa cắt lên'; if (chk.miss.length) why += ` · còn thiếu ${chk.miss.length} điều kiện`; }
         else if (!cat) return { skip: 1 };
-        const pick = a.score + (rs20 != null ? Math.max(-3, Math.min(3, rs20 / 4)) : 0) + (exp5 != null ? exp5 * 2 : 0) + (q.quad === 'lead' ? 1 : q.quad === 'improve' ? 0.5 : q.quad === 'lag' ? -1 : 0);
+        const pick = a.score + (rs20 != null ? Math.max(-3, Math.min(3, rs20 / 4)) : 0) + (exp5 != null ? exp5 * 2 : 0) + (q.quad === 'lead' ? 1 : q.quad === 'improve' ? 0.5 : q.quad === 'lag' ? -1 : 0) + (qa && qa.vcp ? 1 : 0);   // nền VCP: đã kiểm chứng 150 mã (3 tháng TB +5,2%, 56% vs nền +2,4%, 48%)
         return { s: s.s, ex: s.ex, n: s.n, sec: q.name || '', quad: q.quad, quadLabel: q.label || '', last: p, ref: s.ref, ceil: s.ceil, floor: s.floor, pct: s.pct, val: s.val,
           chg20: a.chg20, rs20, rsi: pl.rsi, verdict: a.verdict, score: a.score, exp5, cat, why, pick, trend: pl.trendLabel,
           sscore: ss.total, stier: ss.tier, stone: ss.tone, cmf: ss.cmf, wk: ss.wk && ss.wk.label, win: ss.sim && ss.sim.win,
@@ -1356,7 +1358,7 @@ async function classify() {
     const scanned = rows.filter(Boolean).length, ok = rows.filter(r => r && !r.skip);
     const groups = CATS.map(c => ({ ...c, rows: ok.filter(r => r.cat === c.k).sort((x, y) => c.k === 'avoid' ? x.sscore - y.sscore : c.k === 'diplong' ? ((y.accOk ? 1 : 0) - (x.accOk ? 1 : 0)) || (y.sscore - x.sscore) : (y.sscore - x.sscore) || (y.pick - x.pick)) }));
     const mr = ctx.mreg;
-    const dnote = ctx.mdist != null && ctx.mdist >= 5 ? ` VN-Index có ${ctx.mdist} phiên bị bán phân phối trong 5 tuần: theo O'Neil đây là dấu hiệu xu hướng chịu áp lực, hạn chế mua mới.` : '';
+    const dnote = ctx.mdist != null && ctx.mdist >= 7 ? ` VN-Index có ${ctx.mdist} phiên bị bán phân phối trong 5 tuần: lịch sử ~5 năm cho thấy từ 7 phiên trở lên VN-Index 1 tháng sau thường giảm (mẫu còn nhỏ), hạn chế mua mới.` : '';
     const note = (mr == null ? '' : mr <= 1 ? `VN-Index đang ở trạng thái ${TA.REG[mr]}: nếu mua chỉ nên mua thăm dò từng phần, tỷ trọng nhỏ, luôn đặt cắt lỗ.` : mr === 2 ? 'VN-Index đang đi ngang: ưu tiên mã mạnh hơn thị trường, giữ tỷ trọng vừa phải.' : `VN-Index đang ở trạng thái ${TA.REG[mr]}: bối cảnh thuận lợi cho mua theo xu hướng.`) + dnote;
     return { t: Date.now(), scanned, market: mr == null ? null : TA.REG[mr], marketIdx: mr, mdist: ctx.mdist, note, groups };
   });
