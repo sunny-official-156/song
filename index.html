@@ -1392,7 +1392,7 @@ function renderCls() {
     <div class="l">${esc(x.sec || x.ex)}${x.quadLabel ? ` · <span class="qd ${esc(x.quad || '')}" style="padding:0 6px">${esc(x.quadLabel)}</span>` : ''} · RS ${x.rs20 == null ? '—' : (x.rs20 > 0 ? '+' : '') + x.rs20.toFixed(1)} · RSI ${x.rsi.toFixed(0)}</div>
     ${x.news && (x.news.severe || x.news.label !== 'Trung tính') ? `<div style="font-size:12px;margin-top:2px" class="${x.news.severe || x.news.label === 'Tiêu cực' ? 'dn' : 'up'}">${x.news.severe ? '⚠ Tin rất xấu' : x.news.label === 'Tiêu cực' ? '▼ Tin tiêu cực' : '▲ Tin tích cực'}${x.news.flag && x.news.label !== 'Tích cực' ? ': ' + esc(x.news.flag.slice(0, 70)) : ''}</div>` : ''}
     <div class="w">${esc(x.why)}${x.ok != null ? ` <span class="mut" style="font-size:12px">· ${x.ok}/${x.total} điều kiện</span>` : ''}${x.win != null ? ` <span class="mut" style="font-size:12px">· lịch sử thắng ${x.win.toFixed(0)}%</span>` : ''}${x.tt ? ` <span class="mut" style="font-size:12px">· Minervini ${x.tt}</span>` : ''}${x.vcp ? ' <span class="up" style="font-size:12px">· nền VCP</span>' : ''}${x.flags && x.flags.length ? ` <span class="dn" style="font-size:12px">· ⚠ ${esc(x.flags[0].split(':')[0])}</span>` : ''}${x.mac ? ` <span class="${x.mac.sc > 0 ? 'up' : x.mac.sc < 0 ? 'dn' : 'mut'}" style="font-size:12px" title="Tin vĩ mô: ${esc(x.mac.t)}">· 🌏 vĩ mô ${x.mac.sc > 0 ? 'thuận' : x.mac.sc < 0 ? 'nghịch' : 'trái chiều'}</span>` : ''}</div>
-    <div class="l">${x.pull ? `Vùng mua <b class="up">${x.pull.lo.toFixed(2)}–${x.pull.hi.toFixed(2)}</b> · Cắt lỗ <b class="dn">${x.pull.stop.toFixed(2)}</b> · Mục tiêu <b class="rf">${x.pull.t1.toFixed(2)}</b>` : ''}${x.brk ? `${x.pull ? '<br>' : ''}Mua khi vượt <b style="color:var(--acc)">${x.brk.entry.toFixed(2)}</b> · cắt lỗ ${x.brk.stop.toFixed(2)}` : ''}</div></div>`;
+    <div class="l">${x.pull ? `Vùng mua <b class="up">${x.pull.lo.toFixed(2)}–${x.pull.hi.toFixed(2)}</b> · Cắt lỗ <b class="dn">${x.pull.stop.toFixed(2)}</b> · Mục tiêu <b class="rf">${x.pull.t1.toFixed(2)}</b>` : ''}${x.brk ? `${x.pull ? '<br>' : ''}${(x.cat === 'buy' || x.cat === 'wait' || x.cat === 'watch') && !x.small && !/Giảm/.test(x.trend || '') ? `Mua khi vượt <b style="color:var(--acc)">${x.brk.entry.toFixed(2)}</b> kèm khối lượng · cắt lỗ ${x.brk.stop.toFixed(2)}` : `<span class="mut">Mốc xác nhận ${x.brk.entry.toFixed(2)} (chưa phải điểm mua)</span>`}` : ''}</div></div>`;
   $('#clsCols').innerHTML = r.groups.filter(g => g.k !== 'avoid' && ((g.k !== 'dip' && g.k !== 'diplong') || g.rows.length)).map(g => {
     const rows = flt(g.rows), n = clsMore[g.k] ? rows.length : 8;
     return `<div class="card col ${g.k}"><h3>${esc(g.t)}<span>${rows.length}</span></h3><p>${esc(g.d)}</p>${rows.slice(0, n).map(card).join('') || '<div class="mut" style="font-size:13px">Hiện chưa có mã nào.</div>'}${rows.length > n ? `<button class="more" data-more="${g.k}">Xem thêm ${rows.length - n} mã</button>` : ''}</div>`;
@@ -1439,7 +1439,9 @@ async function loadPlan(sym) {
   try {
     const r = await fetch(`/api/plan?symbol=${encodeURIComponent(sym)}${h ? `&cost=${h.p}&date=${h.d}` : ''}`).then(r => r.json());
     if (sym !== D.sym) return; if (r.error) throw new Error(r.error);
-    D.plan = r.plan; planLines();
+    // Mốc vượt đỉnh chỉ là "điểm mua" khi mã đáng mua (xu hướng không giảm, không phải mã nhỏ, không bị đánh giá tiêu cực); còn lại chỉ là mốc xác nhận
+    const brkOk = !!(r.plan.brk && r.buyTone >= 0 && r.plan.trend !== 'down' && !(r.quality && (r.quality.small || r.quality.ceilRun >= 2)));
+    D.plan = r.plan; D.brkOk = brkOk; planLines();
     const pl = r.plan, pu = pl.pull, bk = pl.brk;
     box.innerHTML = `<h3>Kế hoạch giao dịch tham khảo</h3>
       ${r.score ? `<div class="score"><div class="big" style="color:${scol(r.score.total)}">${r.score.total}<small>Điểm Sóng / 100</small></div>
@@ -1475,7 +1477,7 @@ async function loadPlan(sym) {
       ${r.buyTone < 0 && r.waitAbove ? `<div class="act t0" style="padding:8px 12px;font-size:13px">Chờ giá đóng cửa vượt <b style="display:inline;font-size:14px" class="rf">${f2(r.waitAbove)}</b> (MA20/MA50) và các điều kiện cải thiện rồi mới xem xét mua.</div>` : ''}
       <table class="plan">
         ${pu ? `<tr class="${r.buyTone < 0 ? 'dim' : ''}"><td>${r.buyTone < 0 ? '① Vùng hỗ trợ <span style="font-size:11px">(chưa phải điểm mua)</span>' : '① Mua khi điều chỉnh về'}</td><td><b class="up">${f2(pu.lo)} – ${f2(pu.hi)}</b> <span class="mut">(${esc(pu.ref)}, cách giá ${pc(pu.dist)})</span><br>Cắt lỗ <b class="dn" style="font-size:13px">${f2(pu.stop)}</b> (−${pu.risk.toFixed(1)}%) · Mục tiêu <b style="font-size:13px" class="rf">${f2(pu.t1)}</b> / <b style="font-size:13px" class="rf">${f2(pu.t2)}</b> · Lãi/rủi ro <b style="font-size:13px">${pu.rr.toFixed(1)}</b>${simTxt(r.simPull)}</td></tr>` : ''}
-        ${bk ? `<tr class="${r.buyTone < 0 && pl.trend === 'down' ? 'dim' : ''}"><td>② Mua khi vượt</td><td><b style="color:var(--acc)">${f2(bk.entry)}</b> <span class="mut">(${esc(bk.ref)}, cách giá ${pc(bk.dist)})</span> kèm khối lượng ≥ ${V(bk.vol)} CP<br>Cắt lỗ <b class="dn" style="font-size:13px">${f2(bk.stop)}</b> (−${bk.risk.toFixed(1)}%) · Mục tiêu <b style="font-size:13px" class="rf">${f2(bk.t1)}</b> / <b style="font-size:13px" class="rf">${f2(bk.t2)}</b> · Lãi/rủi ro <b style="font-size:13px">${bk.rr.toFixed(1)}</b>${simTxt(r.simBrk)}</td></tr>` : ''}
+        ${bk ? `<tr class="${brkOk ? '' : 'dim'}"><td>${brkOk ? '② Mua khi vượt' : '② Mốc xác nhận <span style="font-size:11px">(chưa phải điểm mua)</span>'}</td><td><b style="color:${brkOk ? 'var(--acc)' : 'var(--mut)'}">${f2(bk.entry)}</b> <span class="mut">(${esc(bk.ref)}, cách giá ${pc(bk.dist)})</span> kèm khối lượng ≥ ${V(bk.vol)} CP<br>Cắt lỗ <b class="dn" style="font-size:13px">${f2(bk.stop)}</b> (−${bk.risk.toFixed(1)}%) · Mục tiêu <b style="font-size:13px" class="rf">${f2(bk.t1)}</b> / <b style="font-size:13px" class="rf">${f2(bk.t2)}</b> · Lãi/rủi ro <b style="font-size:13px">${bk.rr.toFixed(1)}</b>${simTxt(r.simBrk)}</td></tr>` : ''}
         <tr><td>Hỗ trợ (vùng mua)</td><td>${pl.supports.map(x => `<span class="lvl up">${f2(x.p)} · ${esc(x.src)}</span>`).join('') || '—'}</td></tr>
         <tr><td>Kháng cự (vùng bán)</td><td>${pl.resistances.map(x => `<span class="lvl dn">${f2(x.p)} · ${esc(x.src)}</span>`).join('') || '<span class="mut">Không có kháng cự gần, giá ở vùng cao nhất</span>'}</td></tr>
       </table>
@@ -1489,7 +1491,7 @@ function planLines() {
   const add = (price, color, title, style = 2) => { try { D.lines.push(c.createPriceLine({ price, color, lineWidth: 1, lineStyle: style, axisLabelVisible: true, title })); } catch {} };
   D.lines = [];
   if (pl.pull) { add(pl.pull.hi, '#1ed47c', 'Vùng mua'); add(pl.pull.lo, '#1ed47c', ''); add(pl.pull.stop, '#ff4f5f', 'Cắt lỗ'); add(pl.pull.t1, '#f3c845', 'Mục tiêu 1'); add(pl.pull.t2, '#f3c845', 'Mục tiêu 2'); }
-  if (pl.brk) add(pl.brk.entry, '#a47cff', 'Mua khi vượt', 0);
+  if (pl.brk) { if (D.brkOk) add(pl.brk.entry, '#a47cff', 'Mua khi vượt', 0); else add(pl.brk.entry, '#7d8aa0', 'Mốc xác nhận', 2); }
   const h = PF.list.find(x => x.s === D.sym); if (h) add(h.p, '#d36bff', 'Giá vốn', 1);
 }
 /* ---- danh mục ---- */
