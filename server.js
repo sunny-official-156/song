@@ -786,7 +786,7 @@ function moodSnap(m) {                                   // lưu lịch sử đi
   if (!ACC.data || !m) return;
   const day = vnDay(Date.now()), H = ACC.data.moodHist = ACC.data.moodHist || [];
   if (H.length && H[H.length - 1].d === day) return;
-  H.push({ d: day, vn: m.vn.idx, world: m.world.idx, all: m.all.idx, n: m.n, sev: m.severe ? 1 : 0, topics: Object.fromEntries(m.topics.map(t => [t.k, t.net])) });
+  H.push({ d: day, vn: m.vn.idx, world: m.world.idx, all: m.all.idx, n: m.n, sev: m.severe ? 1 : 0, topics: Object.fromEntries(m.topics.map(t => [t.k, t.net])), groups: Object.fromEntries((m.groups || []).map(g => [g.k, g.score])) });
   if (H.length > 1500) H.splice(0, H.length - 1500);
   accSave();
 }
