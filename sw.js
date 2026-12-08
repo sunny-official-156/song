@@ -1,6 +1,6 @@
 /* Sóng – service worker: cài lên màn hình chính, mở nhanh giao diện, nhận thông báo đẩy (kể cả khi đã đóng web).
    Dữ liệu giá luôn lấy mới từ máy chủ. */
-const C = 'song-v4';
+const C = 'song-v5';
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(['./', 'indicators.js', 'manifest.json', 'icon-192.png'])).catch(() => {})); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
@@ -14,6 +14,7 @@ self.addEventListener('fetch', e => {
 self.addEventListener('push', e => {
   let d = {}; try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data && e.data.text() }; }
   const title = d.title || 'Sóng';
+  self.clients.matchAll({ type: 'window' }).then(l => l.forEach(c => c.postMessage({ noti: 1 }))).catch(() => {});   // trang đang mở: cập nhật mục Thông báo
   e.waitUntil(self.registration.showNotification(title, {
     body: d.body || '', tag: d.tag || undefined, renotify: !!d.tag, icon: 'icon-192.png', badge: 'icon-192.png',
     data: { s: d.s || '' }, vibrate: [180, 80, 180], requireInteraction: /KHUYẾN NGHỊ/.test(title)

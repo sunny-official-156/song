@@ -1923,10 +1923,18 @@ async function pushSend(id, msg) {
   try {
     const r = await fetch(x.sub.endpoint, { method: 'POST', body: wpEncrypt(x.sub, JSON.stringify(msg)), signal: AbortSignal.timeout(10000),
       headers: { Authorization: vapidAuth(x.sub.endpoint), 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: '1800', Urgency: 'high' } });
-    if (r.status === 404 || r.status === 410) { delete ACC.data.push[id]; accSave(); log('Push: thiết bị đã huỷ đăng ký', id); return false; }
+    if (r.status === 404 || r.status === 410) { delete ACC.data.push[id]; if (ACC.data.notiLog) delete ACC.data.notiLog[id]; accSave(); log('Push: thiết bị đã huỷ đăng ký', id); return false; }
     if (!r.ok) { log('⚠ Push', r.status, (await r.text().catch(() => '')).slice(0, 150)); return false; }
+    if (msg.tag !== 'test') notiLog(id, msg);
     return true;
   } catch (e) { log('⚠ Push lỗi:', e.message); return false; }
+}
+// Lịch sử thông báo đã gửi tới từng thiết bị (giữ 30 ngày, tối đa 200), để xem lại ở mục Thông báo
+function notiLog(id, msg) {
+  const L = ACC.data.notiLog = ACC.data.notiLog || {}, now = Date.now();
+  const a = (L[id] || []).filter(x => now - x.t < 30 * 864e5);
+  a.unshift({ t: now, title: String(msg.title || '').slice(0, 160), body: String(msg.body || '').slice(0, 400), s: msg.s || '' });
+  L[id] = a.slice(0, 200); accSave();
 }
 function pushOnce(id, key) {                                           // mỗi cảnh báo chỉ gửi 1 lần/ngày/thiết bị
   const day = vnDay(Date.now()); if (PUSH.day !== day) { PUSH.day = day; PUSH.sent.clear(); }
@@ -1998,6 +2006,11 @@ async function handlePush(req, res, p) {
     return json(res, { ok: true, known: true, key: vapid().pub });
   }
   if (p === '/api/push/unsub' && req.method === 'POST') { if (x) { delete ACC.data.push[id]; await accSave(); } return json(res, { ok: true }); }
+  if (p === '/api/push/log' && req.method === 'POST') {
+    const L = (ACC.data.notiLog || {})[id] || [];
+    if (j.clear) { if (L.length) { delete ACC.data.notiLog[id]; await accSave(); } return json(res, { ok: true, list: [] }); }
+    return json(res, { ok: true, list: L });
+  }
   if (p === '/api/push/test' && req.method === 'POST') {
     if (!x) return json(res, { ok: false, known: false });
     const ok = await pushSend(id, { title: '✅ Sóng · Thông báo đã hoạt động', body: 'Từ giờ Sóng sẽ báo cho Anh/chị khi mã trong danh mục cần bán và khi có mã đang chạy để mua kịp giá.', tag: 'test' });
@@ -2152,4 +2165,4 @@ if (require.main === module) {
     }).catch(e => log('⚠ Chưa tải được bảng giá:', e.message));
   });
 }
-module.exports = { handle, normVPS, mergeLive, analyze: TA.analyze, _cache: cache, _acc: ACC, _macro: { macroGroups, macroFor, imgOf }, _radar: { radarTick, RADAR, RING, LIQ } };
+module.exports = { handle, normVPS, mergeLive, analyze: TA.analyze, _cache: cache, _acc: ACC, _macro: { macroGroups, macroFor, imgOf }, _radarAdd: radarAdd, _radar: { radarTick, RADAR, RING, LIQ } };
