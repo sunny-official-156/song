@@ -883,7 +883,10 @@ async function tradePlan(sym, cost, date) {
   else { buyView = `Chưa nên mua: thiếu ${chk.miss.length} điều kiện`; buyTone = -1; }
   // mức giá cần vượt để mã khoẻ lên (khi chưa nên mua)
   const waitAbove = pl.trend !== 'up' ? +(Math.max(pl.ma20 || 0, pl.ma50 || 0)).toFixed(2) : null;
-  const out = { symbol: sym, name: s.n, sector: secName, sectorQuad: secQuad, marketLabel: st && st.marketLabel, stockLabel: st && st.stockLabel, rs20: st && st.rs20, plan: pl, buyView, buyTone,
+  // Vị trí giá trong biên 20 phiên (để biết đang mua ở đáy, giữa hay đỉnh vùng đi ngang)
+  const range = (() => { const n = bars.length; if (n < 25) return null; let h = -1e9, l = 1e9; for (let k = n - 20; k < n; k++) { h = Math.max(h, bars[k].h); l = Math.min(l, bars[k].l); }
+    return h > l ? { lo: l, hi: h, w: +((h / l - 1) * 100).toFixed(1), pos: +((pl.price - l) / (h - l)).toFixed(2) } : null; })();
+  const out = { symbol: sym, range, ceil: s.ceil, floor: s.floor, live: s.last, name: s.n, sector: secName, sectorQuad: secQuad, marketLabel: st && st.marketLabel, stockLabel: st && st.stockLabel, rs20: st && st.rs20, plan: pl, buyView, buyTone,
     score: { total: sc.total, tier: sc.tier, tone: sc.tone, parts: sc.parts, hasFund: sc.hasFund }, weekly: sc.wk, cmf: sc.cmf, obv: sc.obv, simPull: sc.sim, simBrk,
     beta: st && st.beta, corr: st && st.corr, rs60: st && st.rs60, quad: q0.quad, news: nsc,
     checks: chk.list.map(x => ({ t: x.t, ok: x.ok, hard: !!x.hard, soft: !!x.soft })), waitAbove,
@@ -1481,7 +1484,7 @@ async function classify() {
         else if (!cat && candidate && chk.hardMiss.some(x => x.k === 'news')) { cat = 'avoid'; why = `Tin tiêu cực gần đây${nsc.flags[0] ? ': “' + nsc.flags[0].title.slice(0, 70) + '”' : ''}`; }
         else if (!cat && (nearBrk || early)) { cat = 'watch'; why = nearBrk ? `Cách điểm vượt ${pl.brk.entry.toFixed(2)} chỉ ${pl.brk.dist.toFixed(1)}%` : sig('golden') ? 'MA20 vừa cắt lên MA50' : 'MACD vừa cắt lên'; if (chk.miss.length) why += ` · còn thiếu ${chk.miss.length} điều kiện`; }
         else if (!cat) return { skip: 1 };
-        const pick = a.score + (rs20 != null ? Math.max(-3, Math.min(3, rs20 / 4)) : 0) + (exp5 != null ? exp5 * 2 : 0) + (q.quad === 'lead' ? 1 : q.quad === 'improve' ? 0.5 : q.quad === 'lag' ? -1 : 0) + (qa && qa.vcp ? 1 : 0);   // nền VCP: đã kiểm chứng 150 mã (3 tháng TB +5,2%, 56% vs nền +2,4%, 48%)
+        const pick = a.score + (rs20 != null ? Math.max(-3, Math.min(3, rs20 / 4)) : 0) + (exp5 != null ? exp5 * 2 : 0) + (q.quad === 'lead' ? 1 : q.quad === 'improve' ? 0.5 : q.quad === 'lag' ? -1 : 0) + (qa && qa.vcp ? 1 : 0) + (pl.trend !== 'down' && (!pl.brk || (pl.brk.entry / pl.price - 1) * 100 <= 5) ? 0.5 : 0);   // gần đỉnh: kiểm chứng 200 mã, cách đỉnh 60 phiên ≤5% 1 tháng +1,1–1,6% vs cách >10% +0,2%   // nền VCP: đã kiểm chứng 150 mã (3 tháng TB +5,2%, 56% vs nền +2,4%, 48%)
         return { s: s.s, ex: s.ex, n: s.n, sec: q.name || '', quad: q.quad, quadLabel: q.label || '', last: p, ref: s.ref, ceil: s.ceil, floor: s.floor, pct: s.pct, val: s.val,
           chg20: a.chg20, rs20, rsi: pl.rsi, verdict: a.verdict, score: a.score, exp5, cat, why, pick, trend: pl.trendLabel,
           sscore: ss.total, stier: ss.tier, stone: ss.tone, cmf: ss.cmf, wk: ss.wk && ss.wk.label, win: ss.sim && ss.sim.win,
@@ -1923,6 +1926,7 @@ function radarAdd(ev) {
   if (ev.k === 'run' && RADAR.list.filter(x => x.k === 'run').length >= 15) return null;
   RADAR.seen.add(key); ev.id = day + ':' + key; ev.t = Date.now();
   RADAR.list.unshift(ev); if (RADAR.list.length > 60) RADAR.list.length = 60;
+  if (ACC.data) { const R = ACC.data.radarLog = ACC.data.radarLog || []; R.push({ d: day, s: ev.s, k: ev.k, px: ev.px, t: ev.t }); if (R.length > 3000) R.splice(0, R.length - 3000); accSave(); }   // để chấm kết quả thật của từng loại thông báo
   broadcast('radar', ev); pushBuy(ev).catch(() => {});
   return ev;
 }
@@ -1937,6 +1941,7 @@ function radarTick(b) {
   const cls = c.v, rows = new Map();
   for (const g of cls.groups) for (const r of g.rows) rows.set(r.s, r);
   journalSnap(cls, m);
+  if (m >= 880) fhistSnap(b);
   const weak = cls.marketIdx != null && cls.marketIdx <= 1 ? ' Thị trường đang yếu: chỉ mua thăm dò, tỷ trọng nhỏ, luôn đặt cắt lỗ.' : '';
   const f = x => (+x).toFixed(2);
   const bySym = new Map(b.stocks.map(x => [x.s, x]));
@@ -1984,6 +1989,34 @@ function radarTick(b) {
         radarAdd({ s: s.s, k: 'run', tone: 'up', px: s.last, title: `${r && r.cat === 'buy' ? '🟢 KHUYẾN NGHỊ MUA' : r && !r.small && r.cat !== 'avoid' ? '🟣 CÂN NHẮC MUA' : '⚡ THEO DÕI'} · ${s.s}: đang chạy +${c15.toFixed(1)}% trong 15 phút`, body: `Giá ${f(s.last)} (+${s.pct.toFixed(1)}% hôm nay), khối lượng gấp ${pace.toFixed(1)} lần bình thường. ${r ? (r.cat === 'buy' ? 'Mã đủ điều kiện mua.' : `Đạt ${r.ok}/${r.total} điều kiện mua${r.why ? ': ' + r.why : ''}.`) : 'Mã chưa qua bộ lọc của Sóng: xem kỹ trước khi mua, tránh mua đuổi giá quá cao.'}${r ? stTxt(r) || chase(s, r) : ''}${r && r.spk ? r.spk : ''}${weak} Số liệu 200 mã: mua ngày đầu sóng rồi bán sau 3 phiên (vừa đủ T+2) TB −0,3%, chỉ 43% có lãi; mã lớn có lợi hơn nếu giữ ~2 tuần.` });
     }
   }
+}
+
+/* --- Lịch sử khối ngoại mua/bán ròng mỗi phiên (lưu từ 08/12/2026 để kiểm chứng "tiền lớn gom trước khi chạy") --- */
+function fhistSnap(b) {
+  if (!ACC.data) return;
+  const day = vnDay(Date.now()), H = ACC.data.fhist = ACC.data.fhist || [];
+  if (H.length && H[H.length - 1].d === day) return;
+  const f = {};
+  for (const s of b.stocks) { if ((LIQ.get(s.s) || 0) < 3e9 || !(s.fbv >= 0) || !(s.fsv >= 0)) continue; const net = (s.fbv - s.fsv) / 1e9; if (Math.abs(net) >= 0.05) f[s.s] = +net.toFixed(2); }
+  H.push({ d: day, f }); if (H.length > 150) H.splice(0, H.length - 150); accSave();
+}
+// Kết quả thật của các thông báo radar: giá sau 3 phiên (vừa đủ T+2) và 10 phiên so với giá lúc báo
+async function radarStudy() {
+  return cached('radarstudy', 30 * 60e3, async () => {
+    const R = (ACC.data && ACC.data.radarLog) || [], by = {};
+    const syms = [...new Set(R.map(x => x.s))];
+    const H = new Map(); await pool(syms, 6, async s => { try { H.set(s, (await history(s, '1D', 120)).bars); } catch {} });
+    for (const e of R) {
+      const bars = H.get(e.s); if (!bars || !(e.px > 0)) continue;
+      const i = bars.findIndex(x => dayKey(x.t) === e.d); if (i < 0) continue;
+      const g = by[e.k] = by[e.k] || { n: 0, r3: [], r10: [] }; g.n++;
+      if (i + 3 < bars.length) g.r3.push((bars[i + 3].c / e.px - 1) * 100);
+      if (i + 10 < bars.length) g.r10.push((bars[i + 10].c / e.px - 1) * 100);
+    }
+    const sm = L => L.length ? { n: L.length, avg: +(L.reduce((a, x) => a + x, 0) / L.length).toFixed(2), win: Math.round(L.filter(x => x > 0).length / L.length * 100) } : null;
+    return { t: Date.now(), events: R.length, since: R[0] ? R[0].d : null, kinds: Object.fromEntries(Object.entries(by).map(([k, g]) => [k, { n: g.n, r3: sm(g.r3), r10: sm(g.r10) }])),
+      note: 'pre = chuẩn bị mua (sắp vượt đỉnh), brk = vượt đỉnh, zone = về vùng mua, flow = dòng tiền đột biến, run = đang chạy, newbuy = vừa đủ điều kiện. r3 = giá đóng cửa sau 3 phiên so với giá lúc báo.' };
+  });
 }
 
 /* --- Nhật ký khuyến nghị: tự ghi lúc 14:40 mỗi ngày, tự chấm kết quả sau 1 tuần / 2 tuần / 1, 3, 6 tháng --- */
@@ -2254,6 +2287,7 @@ async function handle(req, res) {
     if (p === '/api/research/mood') return json(res, await moodStudy());
     if (p === '/api/accdist') return json(res, await accDist());
     if (p === '/api/research/accum') return json(res, await accumStudy(Math.max(20, Math.min(400, +u.searchParams.get('top') || 150))));
+    if (p === '/api/research/radar') return json(res, await radarStudy());
     if (p === '/api/research/entry') return json(res, await entryStudy(Math.max(20, Math.min(400, +u.searchParams.get('top') || 200))));
     if (p === '/api/research/prerun') return json(res, await preRunStudy(Math.max(20, Math.min(400, +u.searchParams.get('top') || 200))));
     if (p === '/api/research/prebrk') return json(res, await preBrkStudy(Math.max(20, Math.min(400, +u.searchParams.get('top') || 150))));
