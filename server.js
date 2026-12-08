@@ -686,6 +686,60 @@ const TOPICS = [
   { k: 'vnmacro', t: 'Vĩ mô & chính sách Việt Nam', scope: 'vn', kw: ['gdp', 'xuat khau', 'fdi', 'dau tu cong', 'giai ngan', 'quoc hoi', 'chinh phu', 'nghi dinh', 'thu tuong', 'pmi'],
     pos: 'Vĩ mô / chính sách tích cực: hỗ trợ thị trường chung (đầu tư công → xây dựng, vật liệu; FDI → KCN).', neg: 'Vĩ mô / chính sách tiêu cực: rủi ro cho thị trường chung.' },
 ];
+/* Nhóm ngành / nhóm mã chịu tác động của tin vĩ mô. sec = từ khoá tên ngành (VNDirect cấp 2), syms = danh sách mã tiêu biểu */
+const VN30 = ['ACB','BCM','BID','BVH','CTG','FPT','GAS','GVR','HDB','HPG','LPB','MBB','MSN','MWG','PLX','SAB','SHB','SSB','SSI','STB','TCB','TPB','VCB','VHM','VIB','VIC','VJC','VNM','VPB','VRE'];
+const IMG = {
+  bank: { t: 'Ngân hàng', sec: ['ngan hang'] },
+  re: { t: 'Bất động sản', sec: ['bat dong san'] },
+  sec: { t: 'Chứng khoán', syms: ['SSI','VND','HCM','VCI','SHS','MBS','FTS','BSI','CTS','VIX','ORS','AGR','VDS','TVS','BVS','APS','EVS'] },
+  blue: { t: 'Bluechip (VN30)', syms: VN30 },
+  oil: { t: 'Dầu khí', sec: ['dau khi'], syms: ['GAS','PLX','OIL','PVT','PVC','PVB','PVD','PVS','BSR','PGC','CNG','PVG'] },
+  air: { t: 'Hàng không', syms: ['HVN','VJC'] },
+  chem: { t: 'Hoá chất, nhựa', sec: ['hoa chat'] },
+  steel: { t: 'Thép', syms: ['HPG','HSG','NKG','TLH','SMC','POM','VGS','TVN'] },
+  rubber: { t: 'Cao su', syms: ['GVR','DPR','PHR','TRC','DRI'] },
+  kcn: { t: 'Khu công nghiệp', syms: ['KBC','IDC','SZC','BCM','GVR','PHR','SIP','NTC','LHG','TIP','D2D','ITA','VGC','SNZ'] },
+  port: { t: 'Cảng biển, vận tải biển', syms: ['GMD','HAH','VSC','PVT','VOS','VTO','SGP','PHP','DVP','SCS'] },
+  textile: { t: 'Dệt may', syms: ['TCM','MSH','TNG','VGT','STK','GIL','PPH','ADS','HTG','M10'] },
+  seafood: { t: 'Thuỷ sản', syms: ['VHC','ANV','FMC','IDI','CMX','ACL','MPC','ASM'] },
+  wood: { t: 'Gỗ', syms: ['PTB','TTF','GDT','SAV','ACG'] },
+  agri: { t: 'Nông sản xuất khẩu', syms: ['PAN','LTG','TAR','HAG','DBC','BAF','SBT','LSS'] },
+  build: { t: 'Xây dựng, vật liệu (đầu tư công)', sec: ['xay dung'], syms: ['HHV','VCG','C4G','LCG','CII','FCN','KSB','DHA','PLC','HT1','BCC'] },
+  retail: { t: 'Bán lẻ, tiêu dùng', sec: ['ban le'], syms: ['MWG','PNJ','FRT','DGW','MSN','VNM','SAB'] },
+  tech: { t: 'Công nghệ', sec: ['cong nghe'] },
+};
+// Tác động khi chủ đề TÍCH CỰC (với chủ đề có hướng như dầu, USD: khi giá TĂNG). Tin ngược chiều thì đảo dấu.
+const TOPIC_FX = {
+  fed: [['bank', 1], ['re', 1], ['sec', 1], ['blue', 1]],
+  usstock: [['sec', 1], ['blue', 1], ['tech', 1]],
+  oil: [['oil', 1], ['air', -1], ['chem', -1]],
+  usd: [['textile', 1], ['seafood', 1], ['wood', 1], ['sec', -1], ['bank', -1], ['re', -1], ['air', -1]],
+  tariff: [['textile', 1], ['seafood', 1], ['wood', 1], ['kcn', 1], ['port', 1]],
+  china: [['steel', 1], ['rubber', 1], ['seafood', 1], ['agri', 1]],
+  geo: [['blue', 1], ['air', 1], ['oil', -1]],
+  inflation: [['bank', 1], ['re', 1], ['sec', 1]],
+  sbv: [['re', 1], ['sec', 1], ['bank', 1], ['build', 1]],
+  upgrade: [['sec', 1], ['blue', 1]],
+  vnmacro: [['build', 1], ['kcn', 1], ['retail', 1]],
+};
+function imgOf(sym, secName) {
+  const f = foldL(secName || '');
+  return Object.entries(IMG).filter(([, g]) => (g.syms && g.syms.includes(sym)) || (g.sec && f && g.sec.some(k => f.includes(k)))).map(([k]) => k);
+}
+// Gộp tác động theo nhóm từ các chủ đề có xu hướng rõ (net ≠ 0)
+function macroGroups(topics) {
+  const G = {};
+  for (const tp of topics) { if (!tp.net) continue; for (const [g, sg] of TOPIC_FX[tp.k] || []) { const e = sg * tp.net; (G[g] = G[g] || { k: g, t: IMG[g].t, score: 0, why: [] }).score += e; G[g].why.push({ t: tp.t, e }); } }
+  return Object.values(G).filter(x => x.score).map(x => ({ ...x, syms: (IMG[x.k].syms || []).slice(0, 6) })).sort((a, b) => Math.abs(b.score) - Math.abs(a.score) || b.score - a.score);
+}
+// Tin vĩ mô tác động tới một mã (chỉ dùng dữ liệu đã có trong bộ nhớ đệm, không chờ tải tin)
+function macroFor(sym, secName) {
+  const c = cache.get('macro'); if (!c) { macroNews().catch(() => {}); return null; }
+  const ks = imgOf(sym, secName); if (!ks.length) return { groups: [], score: 0, lines: [] };
+  const lines = [];
+  for (const tp of c.v.topics) { if (!tp.net) continue; for (const [g, sg] of TOPIC_FX[tp.k] || []) if (ks.includes(g)) lines.push({ topic: tp.t, group: IMG[g].t, e: sg * tp.net, impact: tp.impact, item: tp.items[0] || null }); }
+  return { groups: ks.map(k => IMG[k].t), score: lines.reduce((a, x) => a + x.e, 0), lines };
+}
 const MAC_POS_VN = ['giam lai suat', 'ha lai suat', 'cat giam lai suat', 'bom tien', 'bom rong', 'noi long', 'ho tro', 'phuc hoi', 'tang truong', 'tich cuc', 'khoi sac', 'vuot ky vong', 'ha nhiet', 'on dinh', 'nang hang', 'thoa thuan', 'dat thoa thuan', 'tang diem', 'lap dinh', 'ky luc'];
 const MAC_NEG_VN = ['tang lai suat', 'hut tien', 'hut rong', 'that chat', 'suy thoai', 'khung hoang', 'lo ngai', 'bat on', 'cang thang', 'leo thang', 'giam diem', 'lao doc', 'ban thao', 'sup do', 'vo no', 'trung phat', 'chien tranh', 'xung dot', 'lam phat tang', 'ap thue', 'that nghiep tang', 'ha bac', 'canh bao'];
 const MAC_POS_EN = ['rally', 'rallies', 'surge', 'surges', 'gain', 'gains', 'jump', 'jumps', 'record high', 'beats', 'rate cut', 'cuts rates', 'eases', 'easing', 'cooling', 'cools', 'rebound', 'rebounds', 'optimism', 'deal', 'truce', 'ceasefire', 'upgrade', 'strong'];
@@ -724,7 +778,7 @@ async function macroNews() {
         items: L.slice(0, 4).map(x => ({ title: x.title, url: x.url, src: x.src, t: x.t, s: x.s, d: x.d })) };
     }).filter(Boolean).sort((a, b) => b.n - a.n);
     const severe = recent.filter(x => x.s <= -1 && x.topics.some(k => ['geo', 'fed', 'usstock', 'tariff'].includes(k))).length >= 3;
-    return { t: now, sources: ok, n: recent.length, vn: { ...vn, label: lab(vn) }, world: { ...world, label: lab(world) }, all: { ...all, label: lab(all) }, severe, topics,
+    return { t: now, sources: ok, n: recent.length, vn: { ...vn, label: lab(vn) }, world: { ...world, label: lab(world) }, all: { ...all, label: lab(all) }, severe, topics, groups: macroGroups(topics),
       warn: severe ? 'Nhiều tin thế giới rất tiêu cực trong 2 ngày qua (Fed, chứng khoán Mỹ, thuế quan, địa chính trị): cân nhắc hạn chế mua mới, giữ tỷ trọng tiền mặt.' : '' };
   });
 }
@@ -828,7 +882,7 @@ async function tradePlan(sym, cost, date) {
     beta: st && st.beta, corr: st && st.corr, rs60: st && st.rs60, quad: q0.quad, news: nsc,
     checks: chk.list.map(x => ({ t: x.t, ok: x.ok, hard: !!x.hard, soft: !!x.soft })), waitAbove,
     quality: qa && { distStrong: qa.distStrong, acc: qa.acc, tt: qa.tt, flags: qa.flags, chase: qa.chase, vcp: qa.vcpTxt, small: qa.small, ceilRun: qa.ceilRun, spike: qa.spike, spikeTxt: TA.spikeText(qa.spike, sym) },
-    stages: stagePlan(pl, qa, s, q0.quad, mr, sym), mdist: ctx.mdist, fund: ra0 ? { roe: ra0.roe, npGrowth: ra0.npGrowth, revGrowth: ra0.revGrowth, debtEq: ra0.debtEq, eps4q: ra0.eps4q, foreignOwn: ra0.foreignOwn, freeFloat: ra0.freeFloat } : null,
+    macro: macroFor(sym, secName), stages: stagePlan(pl, qa, s, q0.quad, mr, sym), mdist: ctx.mdist, fund: ra0 ? { roe: ra0.roe, npGrowth: ra0.npGrowth, revGrowth: ra0.revGrowth, debtEq: ra0.debtEq, eps4q: ra0.eps4q, foreignOwn: ra0.foreignOwn, freeFloat: ra0.freeFloat } : null,
     foreign: s.fbv || s.fsv ? { buy: s.fbv, sell: s.fsv, net: s.fbv - s.fsv, ratio: fnetOf(s) } : null };
   if (mr === 0 && pl.rsi != null && pl.rsi < 30 && (LIQ.get(sym) || 0) >= 20e9 && !nsc.severe && nsc.label !== 'Tiêu cực') {
     const f = x => +(+x).toFixed(2);
@@ -1201,6 +1255,7 @@ async function classify() {
   return cached('classify', inSession() ? 150e3 : 30 * 60e3, async () => {
     const b = await getBoard(), ctx = await evalCtx();
     await news().catch(() => null);
+    await Promise.race([macroNews().catch(() => null), new Promise(r => setTimeout(r, 8000))]);   // để gắn tác động tin vĩ mô cho từng mã
     let secs = null; try { secs = await sectors(); } catch {}
     const sm = cache.get('sectors');
     const quadOf = sym => { if (!sm || !secs) return null; const nm = sm.v.names[sm.v.bySym[sym]]; const x = secs.sectors.find(z => z.name === nm); return x ? { name: nm, quad: x.quad, label: x.quadLabel } : { name: nm || '', quad: null, label: '' }; };
@@ -1248,7 +1303,7 @@ async function classify() {
           ok: chk.list.filter(x => !x.soft && x.ok).length, total: chk.list.filter(x => !x.soft).length,
           news: nsc.n ? { label: nsc.label, severe: !!nsc.severe, flag: nsc.flags[0] && nsc.flags[0].title } : null,
           pull: pl.pull && { lo: pl.pull.lo, hi: pl.pull.hi, stop: pl.pull.stop, t1: pl.pull.t1, rr: pl.pull.rr }, brk: pl.brk && { entry: pl.brk.entry, stop: pl.brk.stop, t1: pl.brk.t1 },
-          accOk: !!(qa && qa.acc.strong), tt: qa ? qa.tt.pass + '/' + qa.tt.total : null, flags: qa ? qa.flags.map(f => f.t) : [], vcp: qa && qa.vcp, chase: qa ? qa.chase.on : false, small: qa && (qa.small || qa.ceilRun >= 2),
+          mac: (() => { const m = macroFor(s.s, q.name); return m && m.lines.length ? { sc: m.score, t: m.lines.map(x => (x.e > 0 ? '▲ ' : '▼ ') + x.topic).join(', ') } : null; })(), accOk: !!(qa && qa.acc.strong), tt: qa ? qa.tt.pass + '/' + qa.tt.total : null, flags: qa ? qa.flags.map(f => f.t) : [], vcp: qa && qa.vcp, chase: qa ? qa.chase.on : false, small: qa && (qa.small || qa.ceilRun >= 2),
           stages: cat === 'diplong' ? longDipStages(p, ld) : cat === 'dip' ? dipStages(p) : stagePlan(pl, qa, s, q.quad, ctx.mreg, s.s), spk: spikeShort(qa && qa.spike) };
       } catch { return null; }
     });
@@ -2048,4 +2103,4 @@ if (require.main === module) {
     }).catch(e => log('⚠ Chưa tải được bảng giá:', e.message));
   });
 }
-module.exports = { handle, normVPS, mergeLive, analyze: TA.analyze, _cache: cache, _acc: ACC, _radar: { radarTick, RADAR, RING, LIQ } };
+module.exports = { handle, normVPS, mergeLive, analyze: TA.analyze, _cache: cache, _acc: ACC, _macro: { macroGroups, macroFor, imgOf }, _radar: { radarTick, RADAR, RING, LIQ } };
