@@ -976,6 +976,7 @@ async function tradePlan(sym, cost, date) {
       }
       if (prev > stop) {
         stop = rd(prev);
+        for (let i = why.length - 1; i >= 0; i--) if (/^Bán nếu giá đóng cửa dưới|Bán bớt khi giá hồi lên|Sau các đợt giảm mạnh/.test(why[i]) && /dưới [0-9.]+/.test(why[i])) why.splice(i, 1);   // bỏ dòng điểm dừng cũ (thấp hơn) để không mâu thuẫn
         if (p < stop && tone > -2) { act = 'Bán cắt lỗ'; tone = -2; why.unshift(`Giá ${p.toFixed(2)} đã thủng điểm dừng ${stop.toFixed(2)} của các phiên trước. Điểm dừng chỉ được nâng lên, không hạ xuống theo giá: giữ kỷ luật cắt lỗ.`); }
         else why.push(`Điểm dừng giữ ở ${stop.toFixed(2)} (không hạ xuống dù hỗ trợ đã dời thấp hơn).`);
       }
