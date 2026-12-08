@@ -257,7 +257,6 @@ function boardIsToday(s, lb) {
   const d = new Date(Date.now() + 7 * 3600e3).getUTCDay(); if (d === 0 || d === 6 || vnMin() < 540) return false;
   return s.ref > 0 && lb && lb.c > 0 && Math.abs(s.ref / lb.c - 1) <= 0.005;
 }
-const HSTOP = new Map();   // điểm dừng cao nhất các phiên trước của mã đang nắm giữ (theo ngày)
 function mergeLive(bars, s) {
   if (!s || !(s.last > 0) || !(s.vol > 0) || !bars.length) return bars;
   bars = alignToBoard(bars, s);
@@ -955,30 +954,6 @@ async function tradePlan(sym, cost, date) {
       else if (pl.trend === 'down') { act = 'Nắm giữ, theo dõi sát'; tone = 0; why.push('Xu hướng giảm nhưng tín hiệu chưa tiêu cực hẳn.'); }
       else { act = 'Nắm giữ, theo dõi'; tone = 0; why.push('Xu hướng chưa rõ ràng.'); }
       why.push(`Bán nếu giá đóng cửa dưới ${rd(stop).toFixed(2)}${sBelow && stop === structStop ? ` (dưới hỗ trợ ${sBelow.p.toFixed(2)})` : pl.trend === 'up' ? ' (điểm dừng động: giá − 2,5×ATR)' : ''}.${tone <= 0 && r1 ? ` Có thể bán bớt khi hồi lên ${r1.p.toFixed(2)}.` : ''}`);
-    }
-    // Điểm dừng CHỈ NÂNG, KHÔNG HẠ: lấy cao nhất giữa điểm dừng hôm nay và điểm dừng các phiên trước kể từ khi mua (tối đa 20 phiên; không rõ ngày mua: 10 phiên)
-    // (trước đây giá giảm thì hỗ trợ dời xuống làm điểm dừng trượt theo, ví dụ SSI 18,25 → 17)
-    if (mode === 'current') {
-      const win = Math.min(age >= 99 ? 10 : age - 1, 20), key = sym + '|' + today + '|' + win;
-      let prev = HSTOP.get(key);
-      if (prev == null) {
-        prev = 0;
-        for (let k = 1; k <= win; k++) {
-          const bk = bars.slice(0, bars.length - k); if (bk.length < 60) break;
-          const pk = TA.plan(bk, s.ex); if (!pk || !(pk.atr > 0)) continue;
-          const sB = pk.supports.find(x => x.p < pk.price - 0.2 * pk.atr);
-          let st0 = sB ? sB.p - 0.5 * pk.atr : pk.price - 2 * pk.atr;
-          if (pk.trend === 'up') st0 = Math.max(st0, pk.price - 2.5 * pk.atr);
-          prev = Math.max(prev, st0);
-        }
-        if (age < 99) prev = Math.max(prev, cost - 2 * at, cost * 0.92);   // không thấp hơn điểm dừng ban đầu khi mua (tối đa −8%)
-        HSTOP.set(key, prev); if (HSTOP.size > 500) HSTOP.delete(HSTOP.keys().next().value);
-      }
-      if (prev > stop) {
-        stop = rd(prev);
-        if (p < stop && tone > -2) { act = 'Bán cắt lỗ'; tone = -2; why.unshift(`Giá ${p.toFixed(2)} đã thủng điểm dừng ${stop.toFixed(2)} của các phiên trước. Điểm dừng chỉ được nâng lên, không hạ xuống theo giá: giữ kỷ luật cắt lỗ.`); }
-        else why.push(`Điểm dừng giữ ở ${stop.toFixed(2)} (không hạ xuống dù hỗ trợ đã dời thấp hơn).`);
-      }
     }
     // Bảo vệ lợi nhuận (Minervini/O'Neil): không để khoản lãi tốt quay về lỗ
     if (tone > -2 && plp >= 7 && stop < cost * 1.005) { stop = rd(cost * 1.005) + t; why.push(`Đang lãi ${plp.toFixed(1)}%: dời điểm dừng lên hoà vốn ${(+stop).toFixed(2)} (đã tính phí) để khoản lãi không quay thành lỗ.`); }
