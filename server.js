@@ -1163,6 +1163,54 @@ async function accumStudy(top = 150) {
   });
 }
 
+/* ---------- Nghiên cứu: dấu hiệu TRƯỚC KHI giá chạy (mua cuối phiên t, bán cuối phiên t+3 = vừa đủ T+2) ---------- */
+async function preRunStudy(top = 200) {
+  return cached('prerun:' + top, 6 * 3600e3, async () => {
+    const b = await getBoard(), ib = (await history('VNINDEX', '1D', 2000)).bars;
+    const ic = new Map(ib.map((x, i) => [dayKey(x.t), i])), IC = ib.map(x => x.c);
+    const list = b.stocks.filter(s => /^[A-Z0-9]{3}$/.test(s.s)).sort((x, y) => rankVal(y) - rankVal(x)).slice(0, top);
+    const F = ['base', 'tight', 'vcp', 'near3', 'nr7', 'quietvol', 'rs_up', 'ma_up', 'tight_near', 'tight_rs', 'tight_near_rs', 'quietvol_tight', 'nr7_tight', 'day1', 'day1_big', 'ceil1', 'oversold', 'mkt_up', 'tight_near_mkt'];
+    const A = {}; for (const k of F) A[k] = { r3: [], run: 0, n: 0, mx: [] };
+    await pool(list, 6, async s => {
+      let bars; try { bars = (await history(s.s, '1D', 2000)).bars; } catch { return; }
+      const L = bars.length, C = bars.map(x => x.c), V = bars.map(x => x.v);
+      const pc = [0], pv = [0], pval = [0]; for (let i = 0; i < L; i++) { pc.push(pc[i] + C[i]); pv.push(pv[i] + V[i]); pval.push(pval[i] + C[i] * V[i] * 1000); }
+      const ma = (k, i) => (pc[i + 1] - pc[i - k + 1]) / k, av = (a, z) => (pv[z] - pv[a]) / (z - a);
+      const last = {};
+      // RSI 14 (Wilder)
+      const rsi = new Array(L).fill(null); { let g = 0, l = 0; for (let i = 1; i < L; i++) { const d = C[i] - C[i - 1], up = Math.max(d, 0), dn = Math.max(-d, 0); if (i <= 14) { g += up / 14; l += dn / 14; if (i === 14) rsi[i] = l ? 100 - 100 / (1 + g / l) : 100; } else { g = (g * 13 + up) / 14; l = (l * 13 + dn) / 14; rsi[i] = l ? 100 - 100 / (1 + g / l) : 100; } } }
+      for (let i = 260; i < L - 3; i++) {
+        const val20 = (pval[i + 1] - pval[i - 19]) / 20; if (val20 < 10e9) continue;          // chỉ mã ≥ 10 tỷ/phiên (mua bán được)
+        const r3 = (C[i + 3] / C[i] - 1) * 100; let mx = -1e9; for (let k = i + 1; k <= i + 3; k++) mx = Math.max(mx, (bars[k].h / C[i] - 1) * 100);
+        const add = k => { if (last[k] != null && i - last[k] < 5) return; last[k] = i; const a = A[k]; a.n++; a.r3.push(r3); a.mx.push(mx); if (r3 >= 5) a.run++; };
+        const p = C[i], pct = (C[i] / C[i - 1] - 1) * 100, m20 = ma(20, i), m50 = ma(50, i), a20 = av(i - 20, i);
+        let h10 = -1e9, l10 = 1e9; for (let k = i - 9; k <= i; k++) { h10 = Math.max(h10, bars[k].h); l10 = Math.min(l10, bars[k].l); }
+        const dry = av(i - 9, i + 1) < av(i - 59, i - 9) * 0.85, tight = (h10 / l10 - 1) * 100 < 6 && dry;
+        const rng = (x, y) => { let h = -1e9, l = 1e9; for (let k = x; k <= y; k++) { h = Math.max(h, bars[k].h); l = Math.min(l, bars[k].l); } return (h / l - 1) * 100; };
+        const vcp = rng(i - 29, i - 20) > rng(i - 19, i - 10) && rng(i - 19, i - 10) > rng(i - 9, i) && rng(i - 9, i) < 8 && dry && p > m50;
+        let hi60 = -1e9; for (let k = i - 60; k < i; k++) hi60 = Math.max(hi60, bars[k].h); const near3 = p < hi60 && (hi60 / p - 1) * 100 <= 3;
+        let nr7 = true; const tr = bars[i].h - bars[i].l; for (let k = i - 6; k < i; k++) if (bars[k].h - bars[k].l <= tr) { nr7 = false; break; }
+        const quietvol = V[i] >= a20 * 1.5 && Math.abs(pct) < 2 && C[i] >= bars[i].l + (bars[i].h - bars[i].l) * 0.5;   // KL tăng mà giá đứng yên, đóng cửa nửa trên
+        const j = ic.get(dayKey(bars[i].t)); const rs = j != null && j >= 20 && i >= 20 ? (p / C[i - 20] - 1) * 100 - (IC[j] / IC[j - 20] - 1) * 100 : null;
+        const rsUp = rs != null && rs > 0, maUp = p > m20 && m20 > m50, mktUp = j != null && j >= 50 && IC[j] > IC.slice(j - 49, j + 1).reduce((x, y) => x + y, 0) / 50;
+        const day1 = pct >= 3 && pct < 6.5 && V[i] >= a20 * 2 && C[i] >= bars[i].h * 0.99 - 0.0001;          // ngày đầu của sóng (đóng gần đỉnh phiên)
+        const ceil1 = pct >= 6.5 && pct < 7.5;
+        add('base');
+        if (tight) add('tight'); if (vcp) add('vcp'); if (near3 && maUp) add('near3'); if (nr7 && maUp) add('nr7'); if (quietvol && maUp) add('quietvol');
+        if (rsUp && maUp) add('rs_up'); if (maUp) add('ma_up');
+        if (tight && near3) add('tight_near'); if (tight && rsUp) add('tight_rs'); if (tight && near3 && rsUp) add('tight_near_rs');
+        if (quietvol && tight) add('quietvol_tight'); if (nr7 && tight) add('nr7_tight');
+        if (day1) { add('day1'); if (val20 >= 100e9) add('day1_big'); } if (ceil1) add('ceil1');
+        if (rsi[i] != null && rsi[i] < 30) add('oversold'); if (mktUp) add('mkt_up'); if (tight && near3 && mktUp) add('tight_near_mkt');
+      }
+    });
+    const base = A.base.n ? A.base.run / A.base.n : 0;
+    const out = {}; for (const k of F) { const a = A[k]; if (a.n < 20) { out[k] = { n: a.n }; continue; } const sr = [...a.r3].sort((x, y) => x - y);
+      out[k] = { n: a.n, runPct: +(a.run / a.n * 100).toFixed(1), lift: base ? +((a.run / a.n) / base).toFixed(2) : null, avg3: +(a.r3.reduce((x, y) => x + y, 0) / a.n).toFixed(2), win3: Math.round(a.r3.filter(x => x > 0).length / a.n * 100), p10: +sr[Math.floor(a.n * 0.1)].toFixed(1), maxUp: +(a.mx.reduce((x, y) => x + y, 0) / a.n).toFixed(2) }; }
+    return { t: Date.now(), stocks: list.length, note: 'Mua giá đóng cửa ngày t, bán giá đóng cửa t+3 (vừa đủ T+2). run = tăng ≥5% sau 3 phiên. lift = tỉ lệ run so với mặt bằng. Chỉ mã ≥10 tỷ/phiên; mỗi dấu hiệu trên một mã cách nhau ≥5 phiên.', groups: out };
+  });
+}
+
 /* ---------- Nghiên cứu: vào SỚM (sắp vượt đỉnh) so với vào lúc ĐÃ vượt đỉnh ---------- */
 async function preBrkStudy(top = 150) {
   return cached('prebrk:' + top, 6 * 3600e3, async () => {
@@ -2159,6 +2207,7 @@ async function handle(req, res) {
     if (p === '/api/research/mood') return json(res, await moodStudy());
     if (p === '/api/accdist') return json(res, await accDist());
     if (p === '/api/research/accum') return json(res, await accumStudy(Math.max(20, Math.min(400, +u.searchParams.get('top') || 150))));
+    if (p === '/api/research/prerun') return json(res, await preRunStudy(Math.max(20, Math.min(400, +u.searchParams.get('top') || 200))));
     if (p === '/api/research/prebrk') return json(res, await preBrkStudy(Math.max(20, Math.min(400, +u.searchParams.get('top') || 150))));
     if (p === '/api/research/trend') return json(res, await trendStudy(Math.max(20, Math.min(400, +u.searchParams.get('top') || 150))));
     if (p === '/api/research/diplong') return json(res, await dipLongStudy(Math.max(20, Math.min(400, +u.searchParams.get('top') || 150))));
