@@ -1163,6 +1163,45 @@ async function accumStudy(top = 150) {
   });
 }
 
+/* ---------- Nghiên cứu: vào SỚM (sắp vượt đỉnh) so với vào lúc ĐÃ vượt đỉnh ---------- */
+async function preBrkStudy(top = 150) {
+  return cached('prebrk:' + top, 6 * 3600e3, async () => {
+    const b = await getBoard();
+    const list = b.stocks.filter(s => /^[A-Z0-9]{3}$/.test(s.s)).sort((x, y) => rankVal(y) - rankVal(x)).slice(0, top);
+    const H = { d10: 10, m1: 21, m3: 63 };
+    const K = ['base', 'pre3', 'pre3_vcp', 'pre3_tight', 'brk', 'brk_far'];
+    const mk = () => Object.fromEntries(K.map(k => [k, Object.fromEntries(Object.keys(H).map(h => [h, []]))]));
+    const G = { big: mk(), mid: mk(), small: mk() }, HIT = { big: [0, 0], mid: [0, 0], small: [0, 0] };
+    await pool(list, 6, async s => {
+      let bars; try { bars = (await history(s.s, '1D', 2000)).bars; } catch { return; }
+      const C = bars.map(x => x.c), V = bars.map(x => x.v), L = bars.length;
+      const pc = [0], pv = [0], pval = [0]; for (let i = 0; i < L; i++) { pc.push(pc[i] + C[i]); pv.push(pv[i] + V[i]); pval.push(pval[i] + C[i] * V[i] * 1000); }
+      const ma = (k, i) => (pc[i + 1] - pc[i - k + 1]) / k, av = (a, z) => (pv[z] - pv[a]) / (z - a);
+      const last = {};
+      for (let i = 260; i < L - 10; i++) {
+        const val20 = (pval[i + 1] - pval[i - 19]) / 20, tier = val20 >= 100e9 ? 'big' : val20 >= 20e9 ? 'mid' : 'small', g = G[tier];
+        const add = (k) => { if (last[k] != null && i - last[k] < 10) return; last[k] = i; for (const [h, n] of Object.entries(H)) if (i + n < L) g[k][h].push((C[i + n] / C[i] - 1) * 100); };
+        let hi = -1e9; for (let k = i - 60; k < i; k++) if (bars[k].h > hi) hi = bars[k].h;       // đỉnh 60 phiên trước hôm nay
+        const p = C[i], m50 = ma(50, i), up = p > m50 && m50 > ma(50, i - 10);
+        if (i % 10 === 0) add('base');
+        const rng = (a, z) => { let h = -1e9, l = 1e9; for (let k = a; k <= z; k++) { if (bars[k].h > h) h = bars[k].h; if (bars[k].l < l) l = bars[k].l; } return (h / l - 1) * 100; };
+        const dist = (hi / p - 1) * 100;
+        if (up && dist > 0 && dist <= 3 && bars[i].h < hi) {                 // SẮP vượt: còn cách đỉnh ≤ 3%, chưa chạm
+          add('pre3');
+          const r1 = rng(i - 29, i - 20), r2 = rng(i - 19, i - 10), r3 = rng(i - 9, i), dry = av(i - 9, i + 1) < av(i - 59, i - 9) * 0.85;
+          if (r1 > r2 && r2 > r3 && r3 < 8 && dry) add('pre3_vcp');
+          if (r3 < 6 && dry) add('pre3_tight');
+          if (last.hitI == null || i - last.hitI >= 10) { last.hitI = i; HIT[tier][1]++; for (let k = i + 1; k <= i + 10 && k < L; k++) if (C[k] > hi) { HIT[tier][0]++; break; } }
+        }
+        if (up && p > hi && V[i] >= av(i - 20, i) * 1.5) { add('brk'); if (p > hi * 1.04) add('brk_far'); }   // ĐÃ vượt (brk_far: đóng cửa đã cao hơn đỉnh > 4%)
+      }
+    });
+    const sum = L => L.length >= 8 ? { n: L.length, avg: +(L.reduce((a, x) => a + x, 0) / L.length).toFixed(2), med: +[...L].sort((a, z) => a - z)[Math.floor(L.length / 2)].toFixed(1), win: Math.round(L.filter(x => x > 0).length / L.length * 100), p10: +[...L].sort((a, z) => a - z)[Math.floor(L.length * 0.1)].toFixed(1) } : null;
+    const out = {}; for (const t of Object.keys(G)) { out[t] = {}; for (const k of K) out[t][k] = Object.fromEntries(Object.keys(H).map(h => [h, sum(G[t][k][h])])); out[t].hit10 = HIT[t][1] ? Math.round(HIT[t][0] / HIT[t][1] * 100) + '% (' + HIT[t][1] + ')' : null; }
+    return { t: Date.now(), stocks: list.length, note: 'big ≥100 tỷ/phiên, mid 20–100 tỷ, small <20 tỷ. pre3 = xu hướng tăng, giá cách đỉnh 60 phiên ≤3% (chưa chạm); pre3_vcp = thêm nền co hẹp + KL cạn; pre3_tight = 10 phiên gần nhất biên độ <6% + KL cạn; brk = phiên đóng cửa vượt đỉnh KL ≥1,5×; brk_far = đóng cửa đã cao hơn đỉnh >4%. hit10 = tỉ lệ mã "sắp vượt" vượt thật trong 10 phiên.', groups: out };
+  });
+}
+
 /* ---------- Nghiên cứu: mẫu xu hướng Minervini, nền VCP, phiên phân phối VN-Index ---------- */
 async function trendStudy(top = 150) {
   return cached('ttstudy:' + top, 6 * 3600e3, async () => {
@@ -2105,6 +2144,7 @@ async function handle(req, res) {
     if (p === '/api/research/mood') return json(res, await moodStudy());
     if (p === '/api/accdist') return json(res, await accDist());
     if (p === '/api/research/accum') return json(res, await accumStudy(Math.max(20, Math.min(400, +u.searchParams.get('top') || 150))));
+    if (p === '/api/research/prebrk') return json(res, await preBrkStudy(Math.max(20, Math.min(400, +u.searchParams.get('top') || 150))));
     if (p === '/api/research/trend') return json(res, await trendStudy(Math.max(20, Math.min(400, +u.searchParams.get('top') || 150))));
     if (p === '/api/research/diplong') return json(res, await dipLongStudy(Math.max(20, Math.min(400, +u.searchParams.get('top') || 150))));
     if (p === '/api/research/dip') return json(res, await dipStudy(Math.max(20, Math.min(400, +u.searchParams.get('top') || 150))));
