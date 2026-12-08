@@ -2115,7 +2115,7 @@ function ckRender(r, amt) {
   if (!(stop < price)) stop = price * 0.93;
   const lots = Math.floor(amt / (price * 1000) / 100) * 100, q1 = lots || Math.floor(amt / (price * 1000)), cost = q1 * price * 1000;
   const lossStop = q1 * (price - stop) * 1000 + cost * 0.004, lossT2 = cost * (1 - 0.93 * 0.93) + cost * 0.004;
-  const lv = bad.length ? 'r' : warn.length > 2 || r.buyTone < 0 ? 'y' : 'g';
+  const lv = bad.length ? 'r' : r.buyTone > 0 && warn.length <= 2 ? 'g' : 'y';   // ✅ chỉ khi web chấm ĐỦ điều kiện mua
   const head = bad.length ? `⛔ ${esc(r.symbol)}: KHÔNG NÊN MUA lúc này` : lv === 'y' ? `⚠️ ${esc(r.symbol)}: CHỜ, chưa phải điểm mua đẹp` : `✅ ${esc(r.symbol)}: Có thể mua theo kế hoạch`;
   const M = x => (x / 1e6).toLocaleString('vi-VN', { maximumFractionDigits: 2 }) + ' tr';
   return `<div class="ckv ${lv}"><b style="font-size:15px">${head}</b> <span class="mut" style="font-size:12.5px">· ${esc(r.buyView || '')}</span>
