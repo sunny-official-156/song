@@ -1172,6 +1172,40 @@ async function accumStudy(top = 150) {
   });
 }
 
+/* ---------- Nghiên cứu: quy tắc "Vùng mua" (pull zone) web đang dùng có lợi thế không — chạy đúng TA.plan trên dữ liệu quá khứ ---------- */
+async function pullStudy(top = 120) {
+  return cached('pullstudy:' + top, 12 * 3600e3, async () => {
+    const b = await getBoard();
+    const list = b.stocks.filter(s => /^[A-Z0-9]{3}$/.test(s.s)).sort((x, y) => rankVal(y) - rankVal(x)).slice(0, top);
+    const G = {}, put = (k, r10, r21, tr) => { const g = G[k] = G[k] || { d10: [], m1: [], win: 0, loss: 0, open: 0, rr: [] }; if (r10 != null) g.d10.push(r10); if (r21 != null) g.m1.push(r21); if (tr) { g[tr.o]++; g.rr.push(tr.r); } };
+    await pool(list, 4, async s => {
+      let bars; try { bars = (await history(s.s, '1D', 1500)).bars; } catch { return; }
+      const L = bars.length, C = bars.map(x => x.c), V = bars.map(x => x.v);
+      for (let i = 260; i < L - 21; i += 3) {
+        const val20 = bars.slice(i - 19, i + 1).reduce((a, x) => a + x.c * x.v * 1000, 0) / 20; if (val20 < 10e9) continue;
+        const tier = val20 >= 100e9 ? 'big' : 'mid';
+        let pk; try { pk = TA.plan(bars.slice(0, i + 1), s.ex); } catch { continue; } if (!pk) continue;
+        const p = C[i], r10 = (C[i + 10] / p - 1) * 100, r21 = (C[i + 21] / p - 1) * 100;
+        // mô phỏng lệnh: chạm mục tiêu 1 trước hay cắt lỗ trước trong 20 phiên
+        const sim = (stop, t1) => { for (let k = i + 1; k <= i + 20 && k < L; k++) { if (bars[k].l <= stop) return { o: 'loss', r: (stop / p - 1) * 100 }; if (bars[k].h >= t1) return { o: 'win', r: (t1 / p - 1) * 100 }; } return { o: 'open', r: (C[Math.min(i + 20, L - 1)] / p - 1) * 100 }; };
+        if (pk.trend === 'up') put('up_all:' + tier, r10, r21);
+        if (pk.trend === 'up' && pk.pull && p >= pk.pull.lo && p <= pk.pull.hi * 1.005) {
+          const tr = pk.pull.t1 > p && pk.pull.stop < p ? sim(pk.pull.stop, pk.pull.t1) : null;
+          put('zone_up:' + tier, r10, r21, tr);
+          if (pk.pull.rr >= 1.5) put('zone_up_rr15:' + tier, r10, r21, tr);
+        }
+        if (pk.trend !== 'down' && pk.brk && p > pk.brk.entry && C[i - 1] <= pk.brk.entry && V[i] >= (pk.brk.vol || 0)) {   // phiên vượt mốc "Mua khi vượt" kèm khối lượng
+          const tr = pk.brk.t1 > p && pk.brk.stop < p ? sim(pk.brk.stop, pk.brk.t1) : null;
+          put('brk_cross:' + tier, r10, r21, tr);
+        }
+      }
+    });
+    const sum = L => L.length >= 30 ? { n: L.length, avg: +(L.reduce((a, x) => a + x, 0) / L.length).toFixed(2), win: Math.round(L.filter(x => x > 0).length / L.length * 100), p10: +[...L].sort((a, z) => a - z)[Math.floor(L.length * 0.1)].toFixed(1) } : (L.length ? { n: L.length } : null);
+    const out = {}; for (const k of Object.keys(G).sort()) { const g = G[k], n = g.win + g.loss + g.open; out[k] = { d10: sum(g.d10), m1: sum(g.m1), trade: n >= 30 ? { n, hitT1: Math.round(g.win / n * 100), hitStop: Math.round(g.loss / n * 100), avgR: +(g.rr.reduce((a, x) => a + x, 0) / n).toFixed(2) } : null }; }
+    return { t: Date.now(), stocks: list.length, note: 'Chạy đúng TA.plan (mỗi 3 phiên). zone_up = xu hướng tăng và giá trong Vùng mua; brk_cross = phiên vượt mốc Mua khi vượt kèm KL; up_all = mọi ngày xu hướng tăng (đối chứng). trade = mô phỏng: chạm mục tiêu 1 trước (hitT1) / cắt lỗ trước (hitStop) trong 20 phiên, avgR = lãi/lỗ TB của lệnh.', groups: out };
+  });
+}
+
 /* ---------- Nghiên cứu: điểm vào lệnh tốt hay xấu (vị trí trong nền 20 phiên, độ xa MA20 theo ATR, khoảng trống tới đỉnh 60 phiên) ---------- */
 async function entryStudy(top = 200) {
   return cached('entry:' + top, 6 * 3600e3, async () => {
@@ -2293,6 +2327,7 @@ async function handle(req, res) {
     if (p === '/api/research/mood') return json(res, await moodStudy());
     if (p === '/api/accdist') return json(res, await accDist());
     if (p === '/api/research/accum') return json(res, await accumStudy(Math.max(20, Math.min(400, +u.searchParams.get('top') || 150))));
+    if (p === '/api/research/pull') return json(res, await pullStudy(Math.max(20, Math.min(300, +u.searchParams.get('top') || 120))));
     if (p === '/api/research/radar') return json(res, await radarStudy());
     if (p === '/api/research/entry') return json(res, await entryStudy(Math.max(20, Math.min(400, +u.searchParams.get('top') || 200))));
     if (p === '/api/research/prerun') return json(res, await preRunStudy(Math.max(20, Math.min(400, +u.searchParams.get('top') || 200))));
