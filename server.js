@@ -1919,15 +1919,21 @@ const RING = new Map();
 const vnMin = () => { const d = vnNow(); return d.getUTCHours() * 60 + d.getUTCMinutes(); };
 const RADAR = { day: '', list: [], seen: new Set() };
 const pushCount = () => (ACC.data && ACC.data.push ? Object.keys(ACC.data.push).length : 0);
+// Chỉ gọi là "mua" khi mã ở nhóm Nên mua / Chờ và không phải mã nhỏ (08/12: radar từng báo "cân nhắc mua" CTR, DMX dù web chấm "Chưa nên mua")
+const okBuy = r => !!(r && !r.small && (r.cat === 'buy' || r.cat === 'wait'));
 function radarAdd(ev) {
   const day = vnDay(Date.now());
-  if (RADAR.day !== day) { RADAR.day = day; RADAR.list = []; RADAR.seen.clear(); }
+  if (RADAR.day !== day) {
+    RADAR.day = day; RADAR.list = []; RADAR.seen.clear();
+    // khởi động lại máy chủ giữa phiên: nạp lại các thông báo đã gửi hôm nay để không báo trùng (08/12: CTR bị báo 2 lần sau khi cập nhật web)
+    for (const x of ((ACC.data && ACC.data.radarLog) || [])) if (x.d === day) RADAR.seen.add(x.s + '|' + x.k);
+  }
   const key = ev.s + '|' + ev.k; if (RADAR.seen.has(key)) return null;
   if (ev.k === 'run' && RADAR.list.filter(x => x.k === 'run').length >= 15) return null;
   RADAR.seen.add(key); ev.id = day + ':' + key; ev.t = Date.now();
   RADAR.list.unshift(ev); if (RADAR.list.length > 60) RADAR.list.length = 60;
   if (ACC.data) { const R = ACC.data.radarLog = ACC.data.radarLog || []; R.push({ d: day, s: ev.s, k: ev.k, px: ev.px, t: ev.t }); if (R.length > 3000) R.splice(0, R.length - 3000); accSave(); }   // để chấm kết quả thật của từng loại thông báo
-  broadcast('radar', ev); pushBuy(ev).catch(() => {});
+  broadcast('radar', ev); if (!ev.nopush) pushBuy(ev).catch(() => {});
   return ev;
 }
 function radarTick(b) {
@@ -1977,16 +1983,16 @@ function radarTick(b) {
     const atCeil = s.ceil && s.last >= s.ceil;
     if (r && r.cat !== 'avoid' && !r.small) {
       if (r.brk && s.last >= r.brk.entry && s.last <= r.brk.entry * 1.03 && pace >= 1.2 && !atCeil)
-        radarAdd({ s: s.s, k: 'brk', tone: 'up', px: s.last, title: `${r.cat === 'buy' ? '🟢 KHUYẾN NGHỊ MUA' : r.chase ? '🟣 CÂN NHẮC MUA CHIA PHẦN' : '🟣 CÂN NHẮC MUA'} · ${s.s}: vượt đỉnh kèm khối lượng`, body: `Giá ${f(s.last)} đã vượt ${f(r.brk.entry)}, khối lượng đang gấp ${pace.toFixed(1)} lần bình thường. Cắt lỗ ${f(r.brk.stop)}, mục tiêu ${f(r.brk.t1)}. Điểm Sóng ${r.sscore}, đạt ${r.ok}/${r.total} điều kiện.${stTxt(r) || chase(s, r)}${r.spk || ''}${weak}` });
+        radarAdd({ s: s.s, k: 'brk', tone: 'up', px: s.last, nopush: !okBuy(r), title: `${r.cat === 'buy' ? '🟢 KHUYẾN NGHỊ MUA' : !okBuy(r) ? '⚡ THEO DÕI' : r.chase ? '🟣 CÂN NHẮC MUA CHIA PHẦN' : '🟣 CÂN NHẮC MUA'} · ${s.s}: vượt đỉnh kèm khối lượng`, body: `Giá ${f(s.last)} đã vượt ${f(r.brk.entry)}, khối lượng đang gấp ${pace.toFixed(1)} lần bình thường. Cắt lỗ ${f(r.brk.stop)}, mục tiêu ${f(r.brk.t1)}. Điểm Sóng ${r.sscore}, đạt ${r.ok}/${r.total} điều kiện.${stTxt(r) || chase(s, r)}${r.spk || ''}${weak}` });
       else if (r.pull && (r.cat === 'buy' || (r.cat === 'wait' && r.total - r.ok <= 2)) && s.last >= r.pull.lo && s.last <= r.pull.hi)
         radarAdd({ s: s.s, k: 'zone', tone: 'up', px: s.last, title: `${r.cat === 'buy' || (/vùng mua/.test(r.why || '') && r.total - r.ok <= 1) ? '🟢 KHUYẾN NGHỊ MUA' : '🟣 CÂN NHẮC MUA'} · ${s.s}: về vùng mua`, body: `Giá ${f(s.last)} đang trong vùng mua ${f(r.pull.lo)}–${f(r.pull.hi)}. Cắt lỗ ${f(r.pull.stop)}, mục tiêu ${f(r.pull.t1)}. ${r.cat === 'buy' ? 'Đủ điều kiện mua.' : (/vùng mua/.test(r.why || '') && r.total - r.ok <= 1 ? `Điều kiện còn thiếu duy nhất là vị trí giá, nay đã đạt: đủ ${r.total}/${r.total} điều kiện.` : `Đạt ${r.ok}/${r.total} điều kiện, ${String(r.why || '').toLowerCase()}.`)}${weak}` });
     }
     if (m >= 560 && liq >= 3e9 && r && r.cat !== 'avoid' && !r.small && !atCeil && pace >= 2.5 && s.pct >= 1 && s.pct < 5)
-      radarAdd({ s: s.s, k: 'flow', tone: 'up', px: s.last, title: `${r.cat === 'buy' ? '🟢 KHUYẾN NGHỊ MUA' : '🟣 CÂN NHẮC MUA'} · ${s.s}: dòng tiền vào đột biến`, body: `Khối lượng đang gấp ${pace.toFixed(1)} lần bình thường, giá ${f(s.last)} (+${s.pct.toFixed(1)}%), giá chưa chạy xa. ${r.cat === 'buy' ? 'Mã đủ điều kiện mua.' : `Đạt ${r.ok}/${r.total} điều kiện${r.why ? ': ' + String(r.why).toLowerCase() : ''}.`}${r.pull ? ` Cắt lỗ tham khảo ${f(r.pull.stop)}.` : ''}${weak} Số liệu 200 mã: mua ngày đầu sóng rồi bán sau 3 phiên (vừa đủ T+2) TB −0,3%, chỉ 43% có lãi; mã lớn có lợi hơn nếu giữ ~2 tuần.` });
+      radarAdd({ s: s.s, k: 'flow', tone: 'up', px: s.last, nopush: !okBuy(r), title: `${r.cat === 'buy' ? '🟢 KHUYẾN NGHỊ MUA' : okBuy(r) ? '🟣 CÂN NHẮC MUA' : '⚡ THEO DÕI'} · ${s.s}: dòng tiền vào đột biến${okBuy(r) ? '' : ' (chưa đủ điều kiện mua)'}`, body: `Khối lượng đang gấp ${pace.toFixed(1)} lần bình thường, giá ${f(s.last)} (+${s.pct.toFixed(1)}%), giá chưa chạy xa. ${r.cat === 'buy' ? 'Mã đủ điều kiện mua.' : `Đạt ${r.ok}/${r.total} điều kiện${r.why ? ': ' + String(r.why).toLowerCase() : ''}.`}${r.pull ? ` Cắt lỗ tham khảo ${f(r.pull.stop)}.` : ''}${weak} Số liệu 200 mã: mua ngày đầu sóng rồi bán sau 3 phiên (vừa đủ T+2) TB −0,3%, chỉ 43% có lãi; mã lớn có lợi hơn nếu giữ ~2 tuần.` });
     if (m >= 560 && liq >= 5e9 && !(r && r.cat === 'avoid') && !atCeil) {
       const c15 = TA.ringChg(RING.get(s.s), now, 15);
       if (c15 != null && c15 >= 2.5 && s.pct >= 3 && pace >= 1.5)
-        radarAdd({ s: s.s, k: 'run', tone: 'up', px: s.last, title: `${r && r.cat === 'buy' ? '🟢 KHUYẾN NGHỊ MUA' : r && !r.small && r.cat !== 'avoid' ? '🟣 CÂN NHẮC MUA' : '⚡ THEO DÕI'} · ${s.s}: đang chạy +${c15.toFixed(1)}% trong 15 phút`, body: `Giá ${f(s.last)} (+${s.pct.toFixed(1)}% hôm nay), khối lượng gấp ${pace.toFixed(1)} lần bình thường. ${r ? (r.cat === 'buy' ? 'Mã đủ điều kiện mua.' : `Đạt ${r.ok}/${r.total} điều kiện mua${r.why ? ': ' + r.why : ''}.`) : 'Mã chưa qua bộ lọc của Sóng: xem kỹ trước khi mua, tránh mua đuổi giá quá cao.'}${r ? stTxt(r) || chase(s, r) : ''}${r && r.spk ? r.spk : ''}${weak} Số liệu 200 mã: mua ngày đầu sóng rồi bán sau 3 phiên (vừa đủ T+2) TB −0,3%, chỉ 43% có lãi; mã lớn có lợi hơn nếu giữ ~2 tuần.` });
+        radarAdd({ s: s.s, k: 'run', tone: 'up', px: s.last, nopush: !okBuy(r), title: `${r && r.cat === 'buy' ? '🟢 KHUYẾN NGHỊ MUA' : okBuy(r) ? '🟣 CÂN NHẮC MUA' : '⚡ THEO DÕI'} · ${s.s}: đang chạy +${c15.toFixed(1)}% trong 15 phút`, body: `Giá ${f(s.last)} (+${s.pct.toFixed(1)}% hôm nay), khối lượng gấp ${pace.toFixed(1)} lần bình thường. ${r ? (r.cat === 'buy' ? 'Mã đủ điều kiện mua.' : `Đạt ${r.ok}/${r.total} điều kiện mua${r.why ? ': ' + r.why : ''}.`) : 'Mã chưa qua bộ lọc của Sóng: xem kỹ trước khi mua, tránh mua đuổi giá quá cao.'}${r ? stTxt(r) || chase(s, r) : ''}${r && r.spk ? r.spk : ''}${weak} Số liệu 200 mã: mua ngày đầu sóng rồi bán sau 3 phiên (vừa đủ T+2) TB −0,3%, chỉ 43% có lãi; mã lớn có lợi hơn nếu giữ ~2 tuần.` });
     }
   }
 }
