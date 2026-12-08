@@ -1161,6 +1161,52 @@ async function accumStudy(top = 150) {
   });
 }
 
+/* ---------- Nghiên cứu: mẫu xu hướng Minervini, nền VCP, phiên phân phối VN-Index ---------- */
+async function trendStudy(top = 150) {
+  return cached('ttstudy:' + top, 6 * 3600e3, async () => {
+    const b = await getBoard(), ib = (await history('VNINDEX', '1D', 2000)).bars;
+    const ic = new Map(ib.map((x, i) => [dayKey(x.t), i])), IC = ib.map(x => x.c);
+    const list = b.stocks.filter(s => /^[A-Z0-9]{3}$/.test(s.s)).sort((x, y) => rankVal(y) - rankVal(x)).slice(0, top);
+    const H = { m1: 21, m3: 63 }, K = ['base', 'tt8', 'tt7', 'tt6', 'tt4_5', 'tt0_3', 'vcp', 'vcp_tt6', 'tt8_rs_off'];
+    const G = Object.fromEntries(K.map(k => [k, Object.fromEntries(Object.keys(H).map(h => [h, []]))]));
+    await pool(list, 6, async s => {
+      let bars; try { bars = (await history(s.s, '1D', 2000)).bars; } catch { return; }
+      const C = bars.map(x => x.c), V = bars.map(x => x.v), L = bars.length;
+      const pc = [0], pv = [0]; for (let i = 0; i < L; i++) { pc.push(pc[i] + C[i]); pv.push(pv[i] + V[i]); }
+      const ma = (k, i) => i - k + 1 < 0 ? null : (pc[i + 1] - pc[i - k + 1]) / k, av = (a, z) => z > a ? (pv[z] - pv[a]) / (z - a) : 0;
+      const last = {};
+      const add = (k, i) => { if (last[k] != null && i - last[k] < 10) return; last[k] = i; for (const [h, n] of Object.entries(H)) if (i + n < L) G[k][h].push((C[i + n] / C[i] - 1) * 100); };
+      for (let i = 260; i < L - 21; i++) {
+        const p = C[i], m50 = ma(50, i), m150 = ma(150, i), m200 = ma(200, i), m200p = ma(200, i - 20);
+        let hi = -1e9, lo = 1e9; for (let k = i - 250; k <= i; k++) { if (bars[k].h > hi) hi = bars[k].h; if (bars[k].l < lo) lo = bars[k].l; }
+        const j = ic.get(dayKey(bars[i].t)); let rs = null;
+        if (j != null && j >= 20) rs = (p / C[i - 20] - 1) * 100 - (IC[j] / IC[j - 20] - 1) * 100;
+        const c7 = [p > m150 && p > m200, m150 > m200, m200 > m200p, m50 > m150 && m50 > m200, p > m50, p >= lo * 1.3, p >= hi * 0.75].filter(Boolean).length;
+        const pass = c7 + (rs != null && rs > 0 ? 1 : 0);
+        if (i % 10 === 0) add('base', i);
+        if (pass === 8) add('tt8', i); else if (pass === 7) add('tt7', i); else if (pass === 6) add('tt6', i); else if (pass >= 4) add('tt4_5', i); else add('tt0_3', i);
+        if (c7 === 7 && !(rs > 0)) add('tt8_rs_off', i);
+        const rng = (a, z) => { let h = -1e9, l = 1e9; for (let k = a; k <= z; k++) { if (bars[k].h > h) h = bars[k].h; if (bars[k].l < l) l = bars[k].l; } return l > 0 ? (h / l - 1) * 100 : 99; };
+        const r1 = rng(i - 29, i - 20), r2 = rng(i - 19, i - 10), r3 = rng(i - 9, i);
+        const vcp = r1 > r2 && r2 > r3 && r3 < 8 && av(i - 9, i + 1) < av(i - 59, i - 9) * 0.85 && p > m50;
+        if (vcp) { add('vcp', i); if (pass >= 6) add('vcp_tt6', i); }
+      }
+    });
+    const sum = L => L.length >= 5 ? { n: L.length, avg: +(L.reduce((a, x) => a + x, 0) / L.length).toFixed(2), med: +[...L].sort((a, z) => a - z)[Math.floor(L.length / 2)].toFixed(1), win: Math.round(L.filter(x => x > 0).length / L.length * 100), p10: +[...L].sort((a, z) => a - z)[Math.floor(L.length * 0.1)].toFixed(1) } : null;
+    const out = {}; for (const k of K) out[k] = Object.fromEntries(Object.keys(H).map(h => [h, sum(G[k][h])]));
+    // Phiên phân phối VN-Index (O'Neil): số phiên giảm ≥ 0,5% kèm khối lượng tăng trong 25 phiên → VN-Index 10 / 21 phiên sau
+    const D = { '0-2': { d10: [], m1: [] }, '3-4': { d10: [], m1: [] }, '5-6': { d10: [], m1: [] }, '7+': { d10: [], m1: [] } };
+    let lastD = {};
+    for (let i = 30; i < ib.length - 10; i++) {
+      const n = TA.distDays(ib.slice(0, i + 1), 25), k = n <= 2 ? '0-2' : n <= 4 ? '3-4' : n <= 6 ? '5-6' : '7+';
+      if (lastD[k] != null && i - lastD[k] < 5) continue; lastD[k] = i;
+      D[k].d10.push((IC[i + 10] / IC[i] - 1) * 100); if (i + 21 < ib.length) D[k].m1.push((IC[i + 21] / IC[i] - 1) * 100);
+    }
+    const idxDist = Object.fromEntries(Object.entries(D).map(([k, v]) => [k, { d10: sum(v.d10), m1: sum(v.m1) }]));
+    return { t: Date.now(), stocks: list.length, idxBars: ib.length, idxVol: ib.slice(-30).filter(x => x.v > 0).length, note: 'tt8 = đạt đủ 8/8 tiêu chí (RS so VN-Index 20 phiên); tt8_rs_off = đạt 7 tiêu chí giá nhưng yếu hơn VN-Index. Mua giá đóng cửa, mỗi nhóm trên một mã cách nhau ≥ 10 phiên. Phiên phân phối: mẫu cách nhau ≥ 5 phiên.', groups: out, idxDist };
+  });
+}
+
 /* ---------- Nghiên cứu: bắt đáy giữ dài hạn (1, 3, 6 tháng) ---------- */
 async function dipLongStudy(top = 150) {
   return cached('diplong:' + top, 6 * 3600e3, async () => {
@@ -2044,6 +2090,7 @@ async function handle(req, res) {
     if (p === '/api/research/mood') return json(res, await moodStudy());
     if (p === '/api/accdist') return json(res, await accDist());
     if (p === '/api/research/accum') return json(res, await accumStudy(Math.max(20, Math.min(400, +u.searchParams.get('top') || 150))));
+    if (p === '/api/research/trend') return json(res, await trendStudy(Math.max(20, Math.min(400, +u.searchParams.get('top') || 150))));
     if (p === '/api/research/diplong') return json(res, await dipLongStudy(Math.max(20, Math.min(400, +u.searchParams.get('top') || 150))));
     if (p === '/api/research/dip') return json(res, await dipStudy(Math.max(20, Math.min(400, +u.searchParams.get('top') || 150))));
     if (p === '/api/research/ratios') return json(res, await ratiosRaw(cleanSym(u.searchParams.get('symbol') || 'FPT')));
