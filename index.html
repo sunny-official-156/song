@@ -1413,11 +1413,20 @@ const scol = v => v >= 75 ? '#1ed47c' : v >= 62 ? '#7fdc9c' : v >= 48 ? '#f3c845
 const sbadge = v => v == null ? '<span class="mut">—</span>' : `<span class="sbadge" style="background:${scol(v)}">${v}</span>`;
 const simTxt = sm => sm ? `<br><span class="mut" style="font-size:12px">Lịch sử mã này (${esc(sm.scope)}, ${sm.n} lần): chạm mục tiêu trước cắt lỗ <b style="font-size:12px;color:var(--ink)">${sm.win.toFixed(0)}%</b> · kỳ vọng <b style="font-size:12px" class="${sg(sm.exp)}">${pc(sm.exp)}</b>/lệnh</span>` : '';
 const TONEC = { 1: 'up', 0: 'rf', '-1': 'dn', '-2': 'dn' };
-function holdBox(h) {
+// Ghi nhớ điểm dừng đã hiện mỗi ngày (chỉ để thông tin): điểm dừng tính theo thị trường hiện tại, nếu hạ so với hôm trước thì ghi chú cho người dùng biết
+function stopNote(sym, h) {
+  if (!sym || !(h.stop > 0)) return '';
+  const M = store.get('stopSeen', {}), day = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10), x = M[sym] || {};
+  if (x.d !== day) { M[sym] = { d: day, v: h.stop, pd: x.d || null, pv: x.v || null }; store.set('stopSeen', M); }
+  else if (x.v !== h.stop) { M[sym].v = h.stop; store.set('stopSeen', M); }
+  const y = M[sym];
+  return y.pv && y.pv > h.stop * 1.003 ? `<div class="rf" style="font-size:12.5px;margin-top:3px">Điểm dừng phiên trước (${y.pd.slice(8, 10)}/${y.pd.slice(5, 7)}) là ${f2(y.pv)}, hôm nay tính lại theo thị trường hiện tại còn ${f2(h.stop)} (hỗ trợ gần nhất đã dời xuống). Muốn kỷ luật chặt hơn, chị có thể giữ mức cũ ${f2(y.pv)}.</div>` : '';
+}
+function holdBox(h, sym) {
   return `<div class="act t${h.tone}"><span class="mut" style="font-size:12px">Khuyến nghị cho mã đang nắm giữ (giá vốn ${f2(h.cost)}, ${h.plp >= 0 ? 'lãi' : 'lỗ'} ${pc(h.plp)})</span>
     <b class="${TONEC[h.tone]}">${esc(h.action)}</b>
     ${h.basis ? `<div class="mut" style="font-size:12px">${esc(h.basis)}</div>` : ''}
-    <div style="font-size:13px;margin-top:4px">Điểm dừng (bán nếu đóng cửa dưới): <b style="font-size:13px" class="dn">${f2(h.stop)}</b> (${pc(h.stopPct)})${h.takeProfit.length ? ` · Chốt lời từng phần quanh: ${h.takeProfit.map(v => `<b style="font-size:13px" class="up">${f2(v)}</b>`).join(' / ')}` : ''}</div>
+    <div style="font-size:13px;margin-top:4px">Điểm dừng (bán nếu đóng cửa dưới): <b style="font-size:13px" class="dn">${f2(h.stop)}</b> (${pc(h.stopPct)})${stopNote(sym, h)}${h.takeProfit.length ? ` · Chốt lời từng phần quanh: ${h.takeProfit.map(v => `<b style="font-size:13px" class="up">${f2(v)}</b>`).join(' / ')}` : ''}</div>
     <ul>${h.why.map(w => `<li>${esc(w)}</li>`).join('')}</ul></div>`;
 }
 // Gợi ý khối lượng theo rủi ro (mỗi lệnh chỉ chấp nhận mất ~1% tổng tài sản nếu chạm cắt lỗ; tối đa 25% tài sản/mã, 10% khi thị trường yếu)
@@ -1460,7 +1469,7 @@ async function loadPlan(sym) {
         ${r.macro.lines.slice(0, 4).map(x => `<div style="font-size:13px;margin-top:3px">${x.e > 0 ? '<span class="up">▲</span>' : '<span class="dn">▼</span>'} <b>${esc(x.topic)}</b>: ${esc(x.impact)}${x.item ? ` <a href="${esc(x.item.url)}" target="_blank" rel="noopener" class="mut" style="font-size:12px">(${esc(x.item.src)})</a>` : ''}</div>`).join('')}
         <div class="mut" style="font-size:11.5px;margin-top:4px">Chỉ để tham khảo, chưa tính vào điểm khuyến nghị (đang thu thập dữ liệu để kiểm chứng).</div>
       </div>` : r.macro && r.macro.groups.length ? `<div class="mut" style="font-size:12px;margin:4px 0">🌏 Tin vĩ mô 2 ngày qua chưa có tác động rõ tới nhóm ${esc(r.macro.groups.join(', '))}.</div>` : ''}
-      ${r.hold ? holdBox(r.hold) : ''}
+      ${r.hold ? holdBox(r.hold, r.symbol) : ''}
       <div class="vbig ${TONEC[r.buyTone]}" style="font-size:16px">Mua mới: ${esc(r.buyView)} <span class="mut" style="font-size:12px;font-weight:500">· xu hướng ${esc(pl.trendLabel.toLowerCase())}</span></div>
       ${r.checks ? `<div class="mut" style="font-size:12px">Điều kiện mua (đạt ${r.checks.filter(c => c.ok && !c.soft).length}/${r.checks.filter(c => !c.soft).length}):</div><div class="chk2">${r.checks.map(c => `<span class="${c.ok ? '' : 'no'}"><b class="${c.ok ? 'up' : c.soft ? 'rf' : 'dn'}">${c.ok ? '✓' : c.soft ? '!' : '✗'}</b>${esc(c.t)}${c.hard && !c.ok ? ' <span class="dn" style="font-size:11px">(bắt buộc)</span>' : ''}${c.soft && !c.ok ? ' <span class="rf" style="font-size:11px">(chỉ mua ít)</span>' : ''}</span>`).join('')}</div>` : ''}
       ${r.stages && r.buyTone >= 0 ? `<div class="act ${r.stages.mode === 'chase' ? 't0' : 't1'}" style="padding:8px 12px"><span class="mut" style="font-size:12px">${r.stages.mode === 'chase' ? 'Kế hoạch mua chia phần (không mua đuổi một lần)' : r.stages.mode === 'hot' ? 'Phiên bứt phá ở mã lớn: kế hoạch mua' : r.stages.mode === 'dip' ? 'Bắt đáy có kỷ luật (lướt nhịp hồi, tỷ trọng nhỏ)' : r.stages.mode === 'diplong' ? 'Bắt đáy tích luỹ dài hạn (giữ 3–6 tháng)' : 'Kế hoạch mua chia phần'}</span>${r.stages.steps.map(x => `<div style="font-size:13px;margin-top:4px"><b style="display:inline;font-size:13px" class="${x.w === '0' ? 'dn' : 'up'}">${x.w === '0' ? 'Hôm nay' : 'Phần ' + esc(x.w)}</b> · ${esc(x.t)}</div>`).join('')}${r.stages.cancel ? `<div style="font-size:12.5px;margin-top:4px" class="dn">${esc(r.stages.cancel)}</div>` : ''}</div>` : ''}
