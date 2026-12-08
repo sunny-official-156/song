@@ -1169,6 +1169,47 @@ async function accumStudy(top = 150) {
   });
 }
 
+/* ---------- Nghiên cứu: điểm vào lệnh tốt hay xấu (vị trí trong nền 20 phiên, độ xa MA20 theo ATR, khoảng trống tới đỉnh 60 phiên) ---------- */
+async function entryStudy(top = 200) {
+  return cached('entry:' + top, 6 * 3600e3, async () => {
+    const b = await getBoard();
+    const list = b.stocks.filter(s => /^[A-Z0-9]{3}$/.test(s.s)).sort((x, y) => rankVal(y) - rankVal(x)).slice(0, top);
+    const G = {}, add = (k, i, C, L, last) => { if (last[k] != null && i - last[k] < 5) return; last[k] = i; const g = G[k] = G[k] || { d10: [], m1: [] }; if (i + 10 < L) g.d10.push((C[i + 10] / C[i] - 1) * 100); if (i + 21 < L) g.m1.push((C[i + 21] / C[i] - 1) * 100); };
+    await pool(list, 6, async s => {
+      let bars; try { bars = (await history(s.s, '1D', 2000)).bars; } catch { return; }
+      const L = bars.length, C = bars.map(x => x.c), V = bars.map(x => x.v);
+      const pc = [0], pval = [0]; for (let i = 0; i < L; i++) { pc.push(pc[i] + C[i]); pval.push(pval[i] + C[i] * V[i] * 1000); }
+      const ma = (k, i) => (pc[i + 1] - pc[i - k + 1]) / k;
+      const tr = bars.map((x, i) => i ? Math.max(x.h - x.l, Math.abs(x.h - C[i - 1]), Math.abs(x.l - C[i - 1])) : x.h - x.l);
+      const last = {};
+      for (let i = 260; i < L - 10; i++) {
+        const val20 = (pval[i + 1] - pval[i - 19]) / 20; if (val20 < 10e9) continue;
+        const p = C[i], m20 = ma(20, i), m50 = ma(50, i), atr = tr.slice(i - 13, i + 1).reduce((x, y) => x + y, 0) / 14;
+        const trend = p > m20 && m20 > m50 ? 'up' : p < m20 && m20 < m50 ? 'down' : 'side';
+        let h20 = -1e9, l20 = 1e9; for (let k = i - 19; k <= i; k++) { h20 = Math.max(h20, bars[k].h); l20 = Math.min(l20, bars[k].l); }
+        const w20 = (h20 / l20 - 1) * 100, pos = h20 > l20 ? (p - l20) / (h20 - l20) : 0.5;
+        const posK = pos < 1 / 3 ? 'low' : pos < 2 / 3 ? 'mid' : 'high';
+        const ext = atr > 0 ? (p - m20) / atr : 0, extK = ext < 0 ? '<0' : ext < 1 ? '0-1' : ext < 2 ? '1-2' : ext < 3 ? '2-3' : '3+';
+        let h60 = -1e9; for (let k = i - 60; k < i; k++) h60 = Math.max(h60, bars[k].h);
+        const room = (h60 / p - 1) * 100, roomK = room <= 0 ? 'above' : room < 2 ? '0-2' : room < 5 ? '2-5' : room < 10 ? '5-10' : '10+';
+        const big = val20 >= 100e9 ? 'big' : 'mid';
+        add('base', i, C, L, last);
+        add('trend:' + trend, i, C, L, last);
+        add('pos:' + trend + ':' + posK, i, C, L, last);
+        if (w20 < 15) add('posRange<15%:' + trend + ':' + posK, i, C, L, last);          // nền đi ngang thật (biên độ 20 phiên < 15%)
+        add('ext:' + trend + ':' + extK, i, C, L, last);
+        if (trend !== 'down') add('room:' + roomK, i, C, L, last);
+        if (trend === 'up') add('ext_up_' + big + ':' + extK, i, C, L, last);
+        const pct = (C[i] / C[i - 1] - 1) * 100;
+        if (pct >= 6.5 && pct < 7.5) add('ceil:' + (val20 >= 100e9 ? 'big' : val20 >= 30e9 ? 'mid' : 'small'), i, C, L, last);
+      }
+    });
+    const sum = L => L.length >= 30 ? { n: L.length, avg: +(L.reduce((a, x) => a + x, 0) / L.length).toFixed(2), med: +[...L].sort((a, z) => a - z)[Math.floor(L.length / 2)].toFixed(1), win: Math.round(L.filter(x => x > 0).length / L.length * 100), p10: +[...L].sort((a, z) => a - z)[Math.floor(L.length * 0.1)].toFixed(1) } : (L.length ? { n: L.length } : null);
+    const out = {}; for (const k of Object.keys(G).sort()) out[k] = { d10: sum(G[k].d10), m1: sum(G[k].m1) };
+    return { t: Date.now(), stocks: list.length, note: 'Mua giá đóng cửa, giữ 10 phiên / 21 phiên. Chỉ mã ≥10 tỷ/phiên. pos = vị trí giá trong biên 20 phiên (low/mid/high = 1/3 dưới/giữa/trên). ext = (giá − MA20)/ATR14. room = khoảng cách tới đỉnh 60 phiên (above = đã vượt). ceil = phiên tăng trần theo thanh khoản (big ≥100 tỷ, mid 30–100, small 10–30).', groups: out };
+  });
+}
+
 /* ---------- Nghiên cứu: dấu hiệu TRƯỚC KHI giá chạy (mua cuối phiên t, bán cuối phiên t+3 = vừa đủ T+2) ---------- */
 async function preRunStudy(top = 200) {
   return cached('prerun:' + top, 6 * 3600e3, async () => {
@@ -2213,6 +2254,7 @@ async function handle(req, res) {
     if (p === '/api/research/mood') return json(res, await moodStudy());
     if (p === '/api/accdist') return json(res, await accDist());
     if (p === '/api/research/accum') return json(res, await accumStudy(Math.max(20, Math.min(400, +u.searchParams.get('top') || 150))));
+    if (p === '/api/research/entry') return json(res, await entryStudy(Math.max(20, Math.min(400, +u.searchParams.get('top') || 200))));
     if (p === '/api/research/prerun') return json(res, await preRunStudy(Math.max(20, Math.min(400, +u.searchParams.get('top') || 200))));
     if (p === '/api/research/prebrk') return json(res, await preBrkStudy(Math.max(20, Math.min(400, +u.searchParams.get('top') || 150))));
     if (p === '/api/research/trend') return json(res, await trendStudy(Math.max(20, Math.min(400, +u.searchParams.get('top') || 150))));
