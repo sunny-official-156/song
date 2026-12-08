@@ -252,13 +252,18 @@ function alignToBoard(bars, s) {
   if (gapDays > 5) return bars;                         // lịch sử bị thiếu phiên: không tự quy đổi
   return bars.map(b => ({ ...b, o: b.o * k, h: b.h * k, l: b.l * k, c: b.c * k, v: b.v / k, adj: k }));
 }
+// Bảng điện đang là phiên HÔM NAY (kể cả lúc nghỉ trưa / sau giờ): ngày thường, đã qua 9:00, và giá tham chiếu = giá đóng cửa phiên trước trong lịch sử
+function boardIsToday(s, lb) {
+  const d = new Date(Date.now() + 7 * 3600e3).getUTCDay(); if (d === 0 || d === 6 || vnMin() < 540) return false;
+  return s.ref > 0 && lb && lb.c > 0 && Math.abs(s.ref / lb.c - 1) <= 0.005;
+}
 function mergeLive(bars, s) {
   if (!s || !(s.last > 0) || !(s.vol > 0) || !bars.length) return bars;
   bars = alignToBoard(bars, s);
   const out = bars.slice(), today = vnDay(Date.now()), lb = out[out.length - 1];
   if (vnDay(lb.t * 1000) === today) {
     out[out.length - 1] = { ...lb, c: s.last, h: Math.max(lb.h, s.high || s.last), l: Math.min(lb.l, s.low || s.last), v: Math.max(lb.v, s.vol) };
-  } else if (lastBoard && lastBoard.session) {
+  } else if ((lastBoard && lastBoard.session) || boardIsToday(s, lb)) {     // cả giờ nghỉ trưa và sau 15:00: bảng điện vẫn là dữ liệu hôm nay
     out.push({ t: Date.parse(today + 'T02:00:00Z') / 1000, o: s.open || s.last, h: s.high || s.last, l: s.low || s.last, c: s.last, v: s.vol });
   }
   return out;
@@ -297,8 +302,9 @@ async function indexBars() {
   const h = await history('VNINDEX', '1D', 1100);
   const ix = lastBoard && lastBoard.indices.find(x => x.code === '10');
   let bars = h.bars;
-  if (ix && ix.value > 0 && lastBoard.session) {
-    const today = vnDay(Date.now()), lb = bars[bars.length - 1];
+  const lb0 = bars[bars.length - 1];
+  if (ix && ix.value > 0 && (lastBoard.session || (dayKey(lb0.t) === vnDay(Date.now())) || boardIsToday({ ref: ix.ref }, lb0))) {
+    const today = vnDay(Date.now()), lb = lb0;
     if (dayKey(lb.t) === today) bars = [...bars.slice(0, -1), { ...lb, c: ix.value, h: Math.max(lb.h, ix.value), l: Math.min(lb.l, ix.value) }];
     else bars = [...bars, { t: Date.parse(today + 'T02:00:00Z') / 1000, o: ix.ref || ix.value, h: Math.max(ix.ref, ix.value), l: Math.min(ix.ref, ix.value), c: ix.value, v: ix.vol }];
   }
