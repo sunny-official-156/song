@@ -874,7 +874,7 @@ async function tradePlan(sym, cost, date) {
   // lãi/rủi ro, lịch sử của chính mã, ngành, tin tức, lãi/lỗ doanh nghiệp, Điểm Sóng, thị trường)
   const ra0 = (cache.get('r:' + sym) || {}).v;
   const qa = qualityFor(sym, bars, pl, s, st && st.rs20);
-  const chk = buyChecks({ pl, a: a0, sb, rs20: st && st.rs20, quad: q0.quad, ss: sc, nsc, ra: ra0, mr, q: qa, mdist: ctx.mdist, fnet: fnetOf(s) });
+  const chk = buyChecks({ pl, a: a0, sb, rs20: st && st.rs20, quad: q0.quad, ss: sc, nsc, ra: ra0, mr, q: qa, mdist: ctx.mdist, fnet: fnetOf(s), tight: isTight(bars), liq: LIQ.get(sym) || 0 });
   let buyView, buyTone;
   if (chk.onlyChase) { buyView = `Chờ xác nhận, không mua đuổi (${qa.chase.why.join(', ')}): mua chia phần theo kế hoạch bên dưới`; buyTone = 0; }
   else if (chk.all) { buyView = chk.marketWeak ? 'Đủ điều kiện mua, nhưng thị trường đang giảm: chỉ mua thăm dò, tỷ trọng nhỏ' : 'Đủ điều kiện mua theo kế hoạch'; buyTone = 1; }
@@ -973,10 +973,18 @@ async function tradePlan(sym, cost, date) {
 
 /* ---------- bảng điều kiện mua: xét đồng thời mọi yếu tố ----------
    hard: thiếu là KHÔNG mua; còn lại thiếu thì "chờ"; soft (thị trường) chỉ giảm tỷ trọng */
-function buyChecks({ pl, a, sb, rs20, quad, ss, nsc, ra, mr, q, mdist, fnet }) {
+// Nền chặt: 10 phiên gần nhất dao động < 6% và khối lượng cạn dần
+function isTight(bars) {
+  const n = bars.length; if (n < 60) return false; let h = -1e9, l = 1e9; for (let k = n - 10; k < n; k++) { h = Math.max(h, bars[k].h); l = Math.min(l, bars[k].l); }
+  const v10 = bars.slice(-10).reduce((x, y) => x + y.v, 0) / 10, v50 = bars.slice(-60, -10).reduce((x, y) => x + y.v, 0) / 50; return l > 0 && (h / l - 1) * 100 < 6 && v10 < v50 * 0.85;
+}
+function buyChecks({ pl, a, sb, rs20, quad, ss, nsc, ra, mr, q, mdist, fnet, tight, liq }) {
   const p = pl.price, at = pl.atr, sim = ss && ss.sim, wk = ss && ss.wk, sig = k => a && a.signals.some(x => x.k === k);
   const inZone = !!(pl.pull && p <= pl.pull.hi + 0.5 * at && p >= pl.pull.lo - 0.3 * at);
   const breakout = !!(sig('breakout') && a.volRatio != null && a.volRatio >= 1.5);
+  // Điểm mua đã kiểm chứng (08/12, chạy đúng TA.plan trên 120 mã): giá về "Vùng mua" KHÔNG có lợi thế (mã ≥100 tỷ 1 tháng +0,23%, 45% vs mọi ngày xu hướng tăng +1,03%;
+  // mô phỏng lệnh lãi TB ≈ 0) → điểm mua chỉ còn: vượt đỉnh kèm KL, hoặc nền chặt/VCP sát đỉnh (1 tháng +2,0–2,3%, 10% tệ nhất −7%)
+  const setup = !!(pl.trend === 'up' && pl.brk && p < pl.brk.entry && (pl.brk.entry / p - 1) * 100 <= 3 && (tight || (q && q.vcp)) && (liq || 0) >= 20e9);
   const c = [
     { k: 'trend', hard: 1, ok: pl.trend === 'up', t: 'Xu hướng ngày tăng (giá > MA20 > MA50)' },
     { k: 'week', ok: !wk || !wk.down, t: 'Xu hướng tuần không giảm' },
@@ -984,8 +992,8 @@ function buyChecks({ pl, a, sb, rs20, quad, ss, nsc, ra, mr, q, mdist, fnet }) {
     { k: 'rs', ok: rs20 != null && rs20 > 0, t: 'Mạnh hơn VN-Index 20 phiên' },
     { k: 'flow', ok: !ss || ss.cmf == null || ss.cmf >= 0, t: 'Dòng tiền đang vào (CMF ≥ 0)' },
     { k: 'rsi', ok: pl.rsi == null || pl.rsi <= 72, t: 'Chưa quá mua (RSI ≤ 72)' },
-    { k: 'entry', ok: inZone || breakout, t: breakout ? 'Vừa vượt đỉnh kèm khối lượng lớn' : 'Giá đang ở vùng mua' },
-    { k: 'rr', ok: breakout || !pl.pull || pl.pull.rr >= 1.5, t: 'Lãi/rủi ro ≥ 1,5 (kháng cự không quá gần)' },
+    { k: 'entry', ok: breakout || setup, t: breakout ? 'Vừa vượt đỉnh kèm khối lượng lớn' : setup ? 'Nền chặt sát đỉnh: điểm mua sớm đã kiểm chứng' : 'Có điểm mua đã kiểm chứng (vượt đỉnh kèm khối lượng, hoặc nền chặt sát đỉnh)' },
+    { k: 'rr', ok: breakout || setup || !pl.pull || pl.pull.rr >= 1.5, t: 'Lãi/rủi ro ≥ 1,5 (kháng cự không quá gần)' },
     { k: 'hist', ok: !sim || sim.n < 20 || sim.win >= 35 || sim.exp >= 0, t: 'Lịch sử kiểu mua này ở mã này không thua lỗ' },
     { k: 'sector', ok: !quad || quad === 'lead' || quad === 'improve', t: 'Ngành dẫn dắt hoặc đang mạnh lên' },
     { k: 'news', hard: 1, ok: !(nsc && (nsc.severe || nsc.label === 'Tiêu cực')), t: 'Không có tin tiêu cực' },
@@ -1005,7 +1013,7 @@ function buyChecks({ pl, a, sb, rs20, quad, ss, nsc, ra, mr, q, mdist, fnet }) {
     { k: 'foreign', soft: 1, ok: fnet == null || fnet > -0.15, t: 'Khối ngoại không bán ròng mạnh trong phiên' },
   ];
   const miss = c.filter(x => !x.ok && !x.soft), hardMiss = miss.filter(x => x.hard);
-  return { list: c, miss, hardMiss, all: !miss.length, marketWeak: mr != null && mr <= 1, inZone, breakout, onlyChase: miss.length === 1 && miss[0].k === 'chase' };
+  return { list: c, miss, hardMiss, all: !miss.length, marketWeak: mr != null && mr <= 1, inZone, breakout, setup, onlyChase: miss.length === 1 && miss[0].k === 'chase' };
 }
 
 /* ---------- chất lượng mã & kế hoạch mua chia phần (chống mua đuổi, chống lùa gà) ---------- */
@@ -1034,9 +1042,12 @@ function stagePlan(pl, q, s, quad, mr, sym) {
     steps.push({ w: '1/2', t: `Phần còn lại mua khi lùi về ${z ? f(z.lo) + '–' + f(z.hi) : 'gần MA20'} hoặc khi vượt ${f(hiToday)} trong 1–3 phiên tới.` });
     return { mode: 'hot', steps, cancel: `Khoảng 12–18% số lần bứt phá kiểu này lỗ ≥ 7% sau 10 phiên: bắt buộc cắt lỗ nếu đóng cửa dưới ${f(lowToday)}.` };
   }
-  if (z) steps.push({ w: '1/2', t: `Mua 1/2 trong vùng ${f(z.lo)}–${f(z.hi)}, cắt lỗ ${f(z.stop)}.` });
-  if (pl.brk) steps.push({ w: z ? '1/2' : '1/3', t: `Mua ${z ? 'phần còn lại' : 'thăm dò'} khi vượt ${f(pl.brk.entry)} kèm khối lượng lớn, cắt lỗ ${f(pl.brk.stop)}.` });
-  return steps.length ? { mode: 'normal', steps } : null;
+  // Kiểm chứng 08/12: mua khi giá chỉnh về "Vùng mua" không có lợi thế → kế hoạch lấy điểm vượt đỉnh làm chính, vùng hỗ trợ chỉ để tham khảo
+  if (pl.brk) {
+    steps.push({ w: '1/2', t: `Mua 1/2 khi giá vượt ${f(pl.brk.entry)} kèm khối lượng lớn (mua tối đa tới ${f(pl.brk.entry * 1.02)}, cao hơn là mua đuổi), cắt lỗ ${f(pl.brk.stop)}.` });
+    steps.push({ w: '1/2', t: `Mua phần còn lại nếu 1–3 phiên sau giá vẫn giữ trên ${f(pl.brk.entry)}.` });
+  } else if (z) steps.push({ w: '1/2', t: `Giá đang ở vùng đỉnh mới: có thể mua 1/2 quanh giá hiện tại, cắt lỗ ${f(z.stop)}; phần còn lại mua khi giá tiếp tục lập đỉnh.` });
+  return steps.length ? { mode: 'normal', steps, cancel: z ? `Vùng ${f(z.lo)}–${f(z.hi)} chỉ là hỗ trợ tham khảo: kiểm chứng 120 mã cho thấy mua khi giá chỉnh về vùng này không có lợi thế.` : undefined } : null;
 }
 // Bắt đáy tích luỹ dài hạn (nghiên cứu 150 mã, 2021–2026): thị trường giảm mạnh + mã giảm ≥ 30% từ đỉnh 52 tuần
 // nhưng giá còn ≥ 90% MA200 → giữ 3 tháng TB +12,6% (75% có lãi), 6 tháng +20% (69%); 10% tệ nhất ≤ −27%
@@ -1506,12 +1517,12 @@ async function classify() {
         const ss = scoreFor(s.s, bars, pl, a, ctx, q.quad, nsc);
         const ra = (cache.get('r:' + s.s) || {}).v;
         const qa = qualityFor(s.s, bars, pl, s, rs20);
-        const chk = buyChecks({ pl, a, sb, rs20, quad: q.quad, ss, nsc, ra, mr: ctx.mreg, q: qa, mdist: ctx.mdist, fnet: fnetOf(s) });
+        const chk = buyChecks({ pl, a, sb, rs20, quad: q.quad, ss, nsc, ra, mr: ctx.mreg, q: qa, mdist: ctx.mdist, fnet: fnetOf(s), tight, liq: LIQ.get(s.s) || 0 });
         const ld = longDip(bars, ra, s.s, ctx.mreg, nsc);
         if (ld && cat !== 'buy') { cat = 'diplong'; why = `Giảm ${Math.abs(ld.dd).toFixed(0)}% từ đỉnh, giá vẫn quanh MA200 ${ld.ma200.toFixed(2)}${ra && ra.roe != null ? `, ROE ${(ra.roe * 100).toFixed(0)}%` : ''}: tích luỹ dần, giữ 3–6 tháng${qa && qa.acc.strong ? '. ✓ Có dấu hiệu gom đã kiểm chứng (khối lượng chặn đà giảm): ưu tiên, nhưng ngắn hạn có thể còn giảm, mua chia lần' : ''}`; }
         if (nsc.severe || (cat === 'dip' && nsc.label === 'Tiêu cực')) { cat = 'avoid'; why = nsc.severe ? `Tin rất xấu: “${nsc.severe.title.slice(0, 80)}”` : 'Tin tiêu cực gần đây: không bắt đáy'; }
         else if (cat === 'dip' || cat === 'diplong') { /* giữ nhóm bắt đáy */ }
-        else if (!cat && chk.all) { cat = 'buy'; why = chk.breakout ? `Vượt đỉnh 20 phiên, khối lượng ×${a.volRatio.toFixed(1)}` : `Giá đang trong vùng mua ${pl.pull.lo.toFixed(2)}–${pl.pull.hi.toFixed(2)}`; why += ` · đạt đủ ${chk.list.filter(x => !x.soft).length} điều kiện`; }
+        else if (!cat && chk.all) { cat = 'buy'; why = chk.breakout ? `Vượt đỉnh 20 phiên, khối lượng ×${a.volRatio.toFixed(1)}` : `Nền chặt sát đỉnh ${pl.brk.entry.toFixed(2)} (còn ${((pl.brk.entry / p - 1) * 100).toFixed(1)}%): mua sớm, cắt lỗ ${pl.brk.stop.toFixed(2)}`; why += ` · đạt đủ ${chk.list.filter(x => !x.soft).length} điều kiện`; }
         else if (!cat && chk.onlyChase) { cat = 'wait'; why = `Chờ xác nhận, không mua đuổi: ${qa.chase.why.join(', ')}. Mua chia phần theo kế hoạch`; }
         else if (!cat && candidate && !chk.hardMiss.length && chk.miss.length <= 4) { cat = 'wait'; why = 'Còn thiếu: ' + chk.miss.map(x => x.t.split(' (')[0].toLowerCase()).join('; '); }
         else if (!cat && candidate && chk.hardMiss.some(x => x.k === 'thin')) { cat = 'watch'; why = qa.ceilRun >= 2 ? `Tăng trần ${qa.ceilRun} phiên liên tiếp: chỉ theo dõi, không đuổi` : 'Mã nhỏ/thanh khoản thấp: chỉ theo dõi'; }
@@ -2019,7 +2030,7 @@ function radarTick(b) {
       if (r.brk && s.last >= r.brk.entry && s.last <= r.brk.entry * 1.03 && pace >= 1.2 && !atCeil)
         radarAdd({ s: s.s, k: 'brk', tone: 'up', px: s.last, nopush: !okBuy(r), title: `${r.cat === 'buy' ? '🟢 KHUYẾN NGHỊ MUA' : !okBuy(r) ? '⚡ THEO DÕI' : r.chase ? '🟣 CÂN NHẮC MUA CHIA PHẦN' : '🟣 CÂN NHẮC MUA'} · ${s.s}: vượt đỉnh kèm khối lượng`, body: `Giá ${f(s.last)} đã vượt ${f(r.brk.entry)}, khối lượng đang gấp ${pace.toFixed(1)} lần bình thường. Cắt lỗ ${f(r.brk.stop)}, mục tiêu ${f(r.brk.t1)}. Điểm Sóng ${r.sscore}, đạt ${r.ok}/${r.total} điều kiện.${stTxt(r) || chase(s, r)}${r.spk || ''}${weak}` });
       else if (r.pull && (r.cat === 'buy' || (r.cat === 'wait' && r.total - r.ok <= 2)) && s.last >= r.pull.lo && s.last <= r.pull.hi)
-        radarAdd({ s: s.s, k: 'zone', tone: 'up', px: s.last, title: `${r.cat === 'buy' || (/vùng mua/.test(r.why || '') && r.total - r.ok <= 1) ? '🟢 KHUYẾN NGHỊ MUA' : '🟣 CÂN NHẮC MUA'} · ${s.s}: về vùng mua`, body: `Giá ${f(s.last)} đang trong vùng mua ${f(r.pull.lo)}–${f(r.pull.hi)}. Cắt lỗ ${f(r.pull.stop)}, mục tiêu ${f(r.pull.t1)}. ${r.cat === 'buy' ? 'Đủ điều kiện mua.' : (/vùng mua/.test(r.why || '') && r.total - r.ok <= 1 ? `Điều kiện còn thiếu duy nhất là vị trí giá, nay đã đạt: đủ ${r.total}/${r.total} điều kiện.` : `Đạt ${r.ok}/${r.total} điều kiện, ${String(r.why || '').toLowerCase()}.`)}${weak}` });
+        radarAdd({ s: s.s, k: 'zone', tone: 'up', px: s.last, nopush: true, title: `⚡ THEO DÕI · ${s.s}: về vùng hỗ trợ (chưa phải điểm mua)`, body: `Giá ${f(s.last)} đang trong vùng mua ${f(r.pull.lo)}–${f(r.pull.hi)}. Cắt lỗ ${f(r.pull.stop)}, mục tiêu ${f(r.pull.t1)}. ${r.cat === 'buy' ? 'Đủ điều kiện mua.' : (/vùng mua/.test(r.why || '') && r.total - r.ok <= 1 ? `Điều kiện còn thiếu duy nhất là vị trí giá, nay đã đạt: đủ ${r.total}/${r.total} điều kiện.` : `Đạt ${r.ok}/${r.total} điều kiện, ${String(r.why || '').toLowerCase()}.`)}${weak}` });
     }
     if (m >= 560 && liq >= 3e9 && r && r.cat !== 'avoid' && !r.small && !atCeil && pace >= 2.5 && s.pct >= 1 && s.pct < 5)
       radarAdd({ s: s.s, k: 'flow', tone: 'up', px: s.last, nopush: !okBuy(r), title: `${r.cat === 'buy' ? '🟢 KHUYẾN NGHỊ MUA' : okBuy(r) ? '🟣 CÂN NHẮC MUA' : '⚡ THEO DÕI'} · ${s.s}: dòng tiền vào đột biến${okBuy(r) ? '' : ' (chưa đủ điều kiện mua)'}`, body: `Khối lượng đang gấp ${pace.toFixed(1)} lần bình thường, giá ${f(s.last)} (+${s.pct.toFixed(1)}%), giá chưa chạy xa. ${r.cat === 'buy' ? 'Mã đủ điều kiện mua.' : `Đạt ${r.ok}/${r.total} điều kiện${r.why ? ': ' + String(r.why).toLowerCase() : ''}.`}${r.pull ? ` Cắt lỗ tham khảo ${f(r.pull.stop)}.` : ''}${weak} Số liệu 200 mã: mua ngày đầu sóng rồi bán sau 3 phiên (vừa đủ T+2) TB −0,3%, chỉ 43% có lãi; mã lớn có lợi hơn nếu giữ ~2 tuần.` });
