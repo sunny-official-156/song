@@ -652,6 +652,98 @@ async function newsMood() {
       topPos: top.filter(x => x.s > 0).slice(0, 4), topNeg: top.filter(x => x.s < 0).slice(0, 4) };
   });
 }
+/* ---------- Tin thị trường chung, vĩ mô & thế giới: phân loại chủ đề, ngành bị ảnh hưởng, chỉ số tâm lý ----------
+   Nguồn nào lỗi thì tự bỏ qua. Chỉ số mới để HIỂN THỊ; lịch sử được lưu hằng ngày để kiểm chứng trước khi cho ảnh hưởng khuyến nghị. */
+const MACRO_FEEDS = [
+  ['CafeF Vĩ mô', 'https://cafef.vn/vi-mo-dau-tu.rss', 'vn'], ['CafeF Ngân hàng', 'https://cafef.vn/tai-chinh-ngan-hang.rss', 'vn'],
+  ['CafeF Quốc tế', 'https://cafef.vn/tai-chinh-quoc-te.rss', 'world'], ['VnExpress Thế giới', 'https://vnexpress.net/rss/the-gioi.rss', 'world'],
+  ['Vietstock Vĩ mô', 'https://vietstock.vn/761/kinh-te/vi-mo.rss', 'vn'], ['Vietstock Quốc tế', 'https://vietstock.vn/772/the-gioi/tai-chinh-quoc-te.rss', 'world'],
+  ['CNBC Economy', 'https://www.cnbc.com/id/20910258/device/rss/rss.html', 'world'], ['CNBC Markets', 'https://www.cnbc.com/id/15839069/device/rss/rss.html', 'world'],
+  ['Investing Economy', 'https://www.investing.com/rss/news_14.rss', 'world'], ['Investing Commodities', 'https://www.investing.com/rss/news_11.rss', 'world'],
+];
+// Chủ đề: từ khoá tiếng Việt (đã bỏ dấu) + tiếng Anh; dir = dùng chiều tăng/giảm thay cho tốt/xấu
+const TOPICS = [
+  { k: 'fed', t: 'Fed & lãi suất Mỹ', scope: 'world', kw: ['fed', 'fomc', 'cuc du tru lien bang', 'lai suat my', 'powell', 'federal reserve', 'treasury yield', 'loi suat trai phieu my'],
+    pos: 'Fed nới lỏng: dòng tiền dễ vào thị trường mới nổi, giảm áp lực tỷ giá, thuận lợi khối ngoại mua.', neg: 'Fed thắt chặt / lợi suất Mỹ tăng: áp lực tỷ giá, khối ngoại dễ bán ròng, bất lợi ngân hàng, BĐS.' },
+  { k: 'usstock', t: 'Chứng khoán Mỹ & châu Á', scope: 'world', kw: ['pho wall', 'dow jones', 's p 500', 'sp500', 'nasdaq', 'wall street', 'chung khoan my', 'chung khoan chau a', 'nikkei', 'hang seng', 'stocks', 'stock market'],
+    pos: 'Chứng khoán thế giới tích cực: tâm lý lan toả, hỗ trợ VN-Index.', neg: 'Chứng khoán thế giới giảm: rủi ro tâm lý, dễ bị bán theo.' },
+  { k: 'oil', t: 'Giá dầu', scope: 'world', dir: 1, kw: ['gia dau', 'dau tho', 'dau brent', 'dau wti', 'opec', 'oil', 'crude', 'brent'],
+    pos: 'Giá dầu tăng: lợi cho dầu khí (GAS, PVD, PVS, BSR, PLX); bất lợi vận tải, hàng không, hoá chất.', neg: 'Giá dầu giảm: bất lợi dầu khí; lợi cho vận tải, hàng không, chi phí sản xuất.' },
+  { k: 'usd', t: 'USD & tỷ giá', scope: 'world', dir: 1, kw: ['ty gia', 'dong usd', 'usd vnd', 'chi so dxy', 'dxy', 'dollar index', 'greenback', 'dong do la'],
+    pos: 'USD / tỷ giá tăng: áp lực lên NHNN, khối ngoại dễ bán; bất lợi doanh nghiệp nợ USD, nhập khẩu; lợi xuất khẩu.', neg: 'USD / tỷ giá hạ nhiệt: giảm áp lực vĩ mô, thuận lợi dòng vốn ngoại, ngân hàng, BĐS.' },
+  { k: 'tariff', t: 'Thuế quan & thương mại', scope: 'world', kw: ['thue quan', 'thue doi ung', 'chien tranh thuong mai', 'tariff', 'tariffs', 'trade war', 'trade deal', 'hiep dinh thuong mai'],
+    pos: 'Tin tích cực về thương mại: lợi cho xuất khẩu (dệt may, thuỷ sản, gỗ, KCN, cảng biển).', neg: 'Căng thẳng thuế quan: bất lợi xuất khẩu (dệt may, thuỷ sản, gỗ), KCN, cảng biển.' },
+  { k: 'china', t: 'Kinh tế Trung Quốc', scope: 'world', kw: ['trung quoc', 'bac kinh', 'nhan dan te', 'china', 'chinese', 'beijing', 'yuan'],
+    pos: 'Trung Quốc tích cực: lợi cho thép, cao su, thuỷ sản, nông sản xuất khẩu.', neg: 'Trung Quốc yếu: bất lợi xuất khẩu nông sản, thép; rủi ro hàng giá rẻ tràn vào.' },
+  { k: 'geo', t: 'Địa chính trị', scope: 'world', kw: ['chien tranh', 'xung dot', 'khong kich', 'trung phat', 'cang thang', 'war', 'conflict', 'sanctions', 'missile', 'invasion'],
+    pos: 'Căng thẳng địa chính trị hạ nhiệt: giảm rủi ro, hỗ trợ tâm lý.', neg: 'Căng thẳng địa chính trị: tâm lý né rủi ro, giá dầu/vàng có thể tăng.' },
+  { k: 'inflation', t: 'Lạm phát', scope: 'world', kw: ['lam phat', 'chi so gia tieu dung', 'cpi', 'inflation', 'pce'],
+    pos: 'Lạm phát hạ nhiệt: mở đường giảm lãi suất, tích cực cho chứng khoán.', neg: 'Lạm phát nóng lên: lãi suất khó giảm, bất lợi chứng khoán.' },
+  { k: 'sbv', t: 'NHNN & lãi suất trong nước', scope: 'vn', kw: ['ngan hang nha nuoc', 'nhnn', 'lai suat dieu hanh', 'tin phieu', 'thi truong mo', 'omo', 'lai suat lien ngan hang', 'lai suat cho vay', 'lai suat huy dong', 'tang truong tin dung', 'room tin dung'],
+    pos: 'NHNN nới lỏng / lãi suất giảm: tích cực cho chứng khoán, BĐS, ngân hàng (tín dụng tăng).', neg: 'NHNN hút tiền / lãi suất tăng: áp lực thanh khoản, bất lợi BĐS, chứng khoán.' },
+  { k: 'upgrade', t: 'Nâng hạng thị trường', scope: 'vn', kw: ['nang hang', 'ftse', 'msci', 'thi truong moi noi'],
+    pos: 'Tiến triển nâng hạng: dòng vốn ngoại kỳ vọng vào bluechip, lợi cho cổ phiếu chứng khoán (SSI, VND, HCM, VCI).', neg: 'Nâng hạng chậm / rủi ro: tâm lý kém với bluechip và nhóm chứng khoán.' },
+  { k: 'vnmacro', t: 'Vĩ mô & chính sách Việt Nam', scope: 'vn', kw: ['gdp', 'xuat khau', 'fdi', 'dau tu cong', 'giai ngan', 'quoc hoi', 'chinh phu', 'nghi dinh', 'thu tuong', 'pmi'],
+    pos: 'Vĩ mô / chính sách tích cực: hỗ trợ thị trường chung (đầu tư công → xây dựng, vật liệu; FDI → KCN).', neg: 'Vĩ mô / chính sách tiêu cực: rủi ro cho thị trường chung.' },
+];
+const MAC_POS_VN = ['giam lai suat', 'ha lai suat', 'cat giam lai suat', 'bom tien', 'bom rong', 'noi long', 'ho tro', 'phuc hoi', 'tang truong', 'tich cuc', 'khoi sac', 'vuot ky vong', 'ha nhiet', 'on dinh', 'nang hang', 'thoa thuan', 'dat thoa thuan', 'tang diem', 'lap dinh', 'ky luc'];
+const MAC_NEG_VN = ['tang lai suat', 'hut tien', 'hut rong', 'that chat', 'suy thoai', 'khung hoang', 'lo ngai', 'bat on', 'cang thang', 'leo thang', 'giam diem', 'lao doc', 'ban thao', 'sup do', 'vo no', 'trung phat', 'chien tranh', 'xung dot', 'lam phat tang', 'ap thue', 'that nghiep tang', 'ha bac', 'canh bao'];
+const MAC_POS_EN = ['rally', 'rallies', 'surge', 'surges', 'gain', 'gains', 'jump', 'jumps', 'record high', 'beats', 'rate cut', 'cuts rates', 'eases', 'easing', 'cooling', 'cools', 'rebound', 'rebounds', 'optimism', 'deal', 'truce', 'ceasefire', 'upgrade', 'strong'];
+const MAC_NEG_EN = ['fall', 'falls', 'fell', 'drop', 'drops', 'slump', 'plunge', 'plunges', 'tumble', 'tumbles', 'selloff', 'sell off', 'fears', 'recession', 'rate hike', 'hikes', 'crisis', 'default', 'downgrade', 'tariff threat', 'war', 'sanctions', 'slowdown', 'weak', 'hotter than expected', 'losses'];
+const DIR_UP = ['tang', 'tang manh', 'tang vot', 'leo thang', 'len cao', 'lap dinh', 'rise', 'rises', 'rose', 'jump', 'jumps', 'surge', 'surges', 'climb', 'climbs', 'higher', 'soar', 'soars', 'rally', 'gains'];
+const DIR_DN = ['giam', 'giam manh', 'lao doc', 'sut giam', 'ha nhiet', 'xuong thap', 'fall', 'falls', 'fell', 'drop', 'drops', 'slump', 'plunge', 'tumble', 'lower', 'sinks', 'slides', 'declines', 'eases'];
+function macroTag(it) {
+  const f = ' ' + foldL(it.title + ' ' + (it.desc || '')) + ' ';
+  const has = k => f.includes(' ' + k + ' ');
+  const topics = TOPICS.filter(tp => tp.kw.some(has));
+  const pos = [...MAC_POS_VN, ...MAC_POS_EN].filter(has).length, neg = [...MAC_NEG_VN, ...MAC_NEG_EN].filter(has).length;
+  const up = DIR_UP.filter(has).length, dn = DIR_DN.filter(has).length;
+  let s = Math.max(-1, Math.min(1, (pos - neg) / 2)); const d = up > dn ? 1 : dn > up ? -1 : 0;
+  const ks = topics.map(t => t.k);
+  if (ks.includes('usd') && !s) s = -0.5 * d;                         // tỷ giá / USD tăng là tin xấu cho thị trường chung
+  if (ks.length && ks.every(k => k === 'oil' || k === 'gold')) s = 0;  // giá dầu chỉ tốt/xấu theo ngành, không tính vào tâm lý chung
+  return { topics: ks, s, d };
+}
+async function macroNews() {
+  return cached('macro', 15 * 60e3, async () => {
+    const res = await Promise.all(MACRO_FEEDS.map(([src, u, sc]) => getText(u).then(x => parseRSS(x, src).map(it => ({ ...it, scope: sc }))).catch(e => { log('⚠ RSS', src, e.message); return null; })));
+    const ok = MACRO_FEEDS.filter((_, i) => res[i] && res[i].length).map(f => f[0]);
+    let vnItems = []; try { vnItems = (await news()).items.map(it => ({ ...it, scope: 'vn' })); } catch {}
+    const seen = new Set(), items = [];
+    for (const it of [...res.filter(Boolean).flat(), ...vnItems].sort((a, b) => b.t - a.t)) { const k = it.title.toLowerCase(); if (seen.has(it.url) || seen.has(k)) continue; seen.add(it.url); seen.add(k); items.push({ ...it, ...macroTag(it) }); }
+    const now = Date.now(), recent = items.filter(x => now - x.t < 2 * 864e5);
+    // chỉ số tâm lý: trung bình có trọng số theo độ mới (nửa đời ~1 ngày) cho từng phạm vi
+    const idxOf = L => { let ws = 0, w = 0, n = 0; for (const x of L) { if (!x.s) continue; const wt = Math.exp(-(now - x.t) / 864e5); ws += x.s * wt; w += wt; n++; } return { n, idx: w ? +(ws / w).toFixed(2) : 0 }; };
+    const vn = idxOf(recent.filter(x => x.scope === 'vn')), world = idxOf(recent.filter(x => x.scope === 'world')), all = idxOf(recent);
+    const lab = x => x.n < 3 ? 'Ít tin' : x.idx > 0.15 ? 'Lạc quan' : x.idx < -0.15 ? 'Bi quan' : 'Trung tính';
+    const topics = TOPICS.map(tp => {
+      const L = recent.filter(x => x.topics.includes(tp.k)); if (!L.length) return null;
+      const v = tp.dir ? L.reduce((a, x) => a + x.d, 0) : L.reduce((a, x) => a + x.s, 0);
+      const net = L.length >= 2 && Math.abs(v) >= 1 ? Math.sign(v) : 0;
+      return { k: tp.k, t: tp.t, scope: tp.scope, n: L.length, net, impact: net > 0 ? tp.pos : net < 0 ? tp.neg : 'Tin trái chiều / chưa rõ xu hướng.',
+        items: L.slice(0, 4).map(x => ({ title: x.title, url: x.url, src: x.src, t: x.t, s: x.s, d: x.d })) };
+    }).filter(Boolean).sort((a, b) => b.n - a.n);
+    const severe = recent.filter(x => x.s <= -1 && x.topics.some(k => ['geo', 'fed', 'usstock', 'tariff'].includes(k))).length >= 3;
+    return { t: now, sources: ok, n: recent.length, vn: { ...vn, label: lab(vn) }, world: { ...world, label: lab(world) }, all: { ...all, label: lab(all) }, severe, topics,
+      warn: severe ? 'Nhiều tin thế giới rất tiêu cực trong 2 ngày qua (Fed, chứng khoán Mỹ, thuế quan, địa chính trị): cân nhắc hạn chế mua mới, giữ tỷ trọng tiền mặt.' : '' };
+  });
+}
+function moodSnap(m) {                                   // lưu lịch sử điểm tâm lý mỗi ngày giao dịch (để kiểm chứng về sau)
+  if (!ACC.data || !m) return;
+  const day = vnDay(Date.now()), H = ACC.data.moodHist = ACC.data.moodHist || [];
+  if (H.length && H[H.length - 1].d === day) return;
+  H.push({ d: day, vn: m.vn.idx, world: m.world.idx, all: m.all.idx, n: m.n, sev: m.severe ? 1 : 0, topics: Object.fromEntries(m.topics.map(t => [t.k, t.net])) });
+  if (H.length > 1500) H.splice(0, H.length - 1500);
+  accSave();
+}
+async function moodStudy() {
+  await accLoad(); const H = ACC.data.moodHist || []; if (H.length < 10) return { n: H.length, note: 'Cần ít nhất 10 ngày dữ liệu (đang có ' + H.length + '); lịch sử bắt đầu từ ' + (H[0] ? H[0].d : 'hôm nay') + '.' };
+  const ib = await indexBars(), byDay = new Map(ib.map((b, i) => [dayKey(b.t), i])), rows = [];
+  for (const h of H) { const i = byDay.get(h.d); if (i == null) continue; const r = n => i + n < ib.length ? (ib[i + n].c / ib[i].c - 1) * 100 : null; rows.push({ ...h, r1: r(1), r5: r(5) }); }
+  const grp = f => { const L = rows.filter(f); const avg = k => { const v = L.map(x => x[k]).filter(x => x != null); return v.length ? +(v.reduce((a, x) => a + x, 0) / v.length).toFixed(2) : null; }; return { n: L.length, r1: avg('r1'), r5: avg('r5') }; };
+  return { n: rows.length, optimistic: grp(x => x.all > 0.15), pessimistic: grp(x => x.all < -0.15), neutral: grp(x => Math.abs(x.all) <= 0.15), severe: grp(x => x.sev), note: 'VN-Index 1 và 5 phiên sau ngày có tâm lý tin tức Lạc quan / Bi quan / Trung tính.' };
+}
+
 // tin RSS chỉ được gán cho mã khi mã xuất hiện ngay trong tiêu đề (tránh gán nhầm tin nhắc nhiều mã)
 const inTitle = (x, sym) => x.syms.includes(sym) && new RegExp('(^|[^A-Z0-9])' + sym + '([^A-Z0-9]|$)').test(x.title);
 // tin cho một mã: đầy đủ (VNDirect + RSS) hoặc nhanh (chỉ RSS đã tải)
@@ -744,7 +836,9 @@ async function tradePlan(sym, cost, date) {
     out.stages = dipStages(pl.price);
   }
   const ld0 = longDip(bars, ra0, sym, mr, nsc);
-  if (ld0) { out.longView = `Góc nhìn dài hạn 3–6 tháng: có thể tích luỹ dần (đã giảm ${Math.abs(ld0.dd).toFixed(0)}% từ đỉnh, giá vẫn quanh MA200)`; out.longStages = longDipStages(pl.price, ld0); if (out.buyTone < 0) { out.buyView = out.longView; out.buyTone = 0; out.stages = out.longStages; } }
+  const accTxt = qa && qa.acc.strong ? '. ✓ Có dấu hiệu gom đã kiểm chứng (khối lượng chặn đà giảm; lịch sử 150 mã: 3 tháng TB +6,9%, 64% có lãi), nhưng ngắn hạn có thể còn giảm: mua chia lần' : '';
+  if (!ld0 && accTxt && pl.price >= 5 && (LIQ.get(sym) || 0) >= 20e9) { out.longView = 'Góc nhìn dài hạn 3 tháng' + accTxt; out.longStages = { mode: 'acc', steps: [], cancel: 'Không phải khuyến nghị mua ngắn hạn: chỉ là tín hiệu tích luỹ dài hạn, mẫu nghiên cứu còn nhỏ (156 lần).' }; }
+  if (ld0) { out.longView = `Góc nhìn dài hạn 3–6 tháng: có thể tích luỹ dần (đã giảm ${Math.abs(ld0.dd).toFixed(0)}% từ đỉnh, giá vẫn quanh MA200)${accTxt}`; out.longStages = longDipStages(pl.price, ld0); if (out.buyTone < 0) { out.buyView = out.longView; out.buyTone = 0; out.stages = out.longStages; } }
   if (nsc.severe) { out.buyView = `Tránh: có tin rất xấu (“${nsc.severe.kw}”)`; out.buyTone = -1; }
 
   if (cost > 0) {
@@ -1137,7 +1231,7 @@ async function classify() {
         const qa = qualityFor(s.s, bars, pl, s, rs20);
         const chk = buyChecks({ pl, a, sb, rs20, quad: q.quad, ss, nsc, ra, mr: ctx.mreg, q: qa, mdist: ctx.mdist, fnet: fnetOf(s) });
         const ld = longDip(bars, ra, s.s, ctx.mreg, nsc);
-        if (ld && cat !== 'buy') { cat = 'diplong'; why = `Giảm ${Math.abs(ld.dd).toFixed(0)}% từ đỉnh, giá vẫn quanh MA200 ${ld.ma200.toFixed(2)}${ra && ra.roe != null ? `, ROE ${(ra.roe * 100).toFixed(0)}%` : ''}: tích luỹ dần, giữ 3–6 tháng`; }
+        if (ld && cat !== 'buy') { cat = 'diplong'; why = `Giảm ${Math.abs(ld.dd).toFixed(0)}% từ đỉnh, giá vẫn quanh MA200 ${ld.ma200.toFixed(2)}${ra && ra.roe != null ? `, ROE ${(ra.roe * 100).toFixed(0)}%` : ''}: tích luỹ dần, giữ 3–6 tháng${qa && qa.acc.strong ? '. ✓ Có dấu hiệu gom đã kiểm chứng (khối lượng chặn đà giảm): ưu tiên, nhưng ngắn hạn có thể còn giảm, mua chia lần' : ''}`; }
         if (nsc.severe || (cat === 'dip' && nsc.label === 'Tiêu cực')) { cat = 'avoid'; why = nsc.severe ? `Tin rất xấu: “${nsc.severe.title.slice(0, 80)}”` : 'Tin tiêu cực gần đây: không bắt đáy'; }
         else if (cat === 'dip' || cat === 'diplong') { /* giữ nhóm bắt đáy */ }
         else if (!cat && chk.all) { cat = 'buy'; why = chk.breakout ? `Vượt đỉnh 20 phiên, khối lượng ×${a.volRatio.toFixed(1)}` : `Giá đang trong vùng mua ${pl.pull.lo.toFixed(2)}–${pl.pull.hi.toFixed(2)}`; why += ` · đạt đủ ${chk.list.filter(x => !x.soft).length} điều kiện`; }
@@ -1154,12 +1248,12 @@ async function classify() {
           ok: chk.list.filter(x => !x.soft && x.ok).length, total: chk.list.filter(x => !x.soft).length,
           news: nsc.n ? { label: nsc.label, severe: !!nsc.severe, flag: nsc.flags[0] && nsc.flags[0].title } : null,
           pull: pl.pull && { lo: pl.pull.lo, hi: pl.pull.hi, stop: pl.pull.stop, t1: pl.pull.t1, rr: pl.pull.rr }, brk: pl.brk && { entry: pl.brk.entry, stop: pl.brk.stop, t1: pl.brk.t1 },
-          tt: qa ? qa.tt.pass + '/' + qa.tt.total : null, flags: qa ? qa.flags.map(f => f.t) : [], vcp: qa && qa.vcp, chase: qa ? qa.chase.on : false, small: qa && (qa.small || qa.ceilRun >= 2),
+          accOk: !!(qa && qa.acc.strong), tt: qa ? qa.tt.pass + '/' + qa.tt.total : null, flags: qa ? qa.flags.map(f => f.t) : [], vcp: qa && qa.vcp, chase: qa ? qa.chase.on : false, small: qa && (qa.small || qa.ceilRun >= 2),
           stages: cat === 'diplong' ? longDipStages(p, ld) : cat === 'dip' ? dipStages(p) : stagePlan(pl, qa, s, q.quad, ctx.mreg, s.s), spk: spikeShort(qa && qa.spike) };
       } catch { return null; }
     });
     const scanned = rows.filter(Boolean).length, ok = rows.filter(r => r && !r.skip);
-    const groups = CATS.map(c => ({ ...c, rows: ok.filter(r => r.cat === c.k).sort((x, y) => c.k === 'avoid' ? x.sscore - y.sscore : (y.sscore - x.sscore) || (y.pick - x.pick)) }));
+    const groups = CATS.map(c => ({ ...c, rows: ok.filter(r => r.cat === c.k).sort((x, y) => c.k === 'avoid' ? x.sscore - y.sscore : c.k === 'diplong' ? ((y.accOk ? 1 : 0) - (x.accOk ? 1 : 0)) || (y.sscore - x.sscore) : (y.sscore - x.sscore) || (y.pick - x.pick)) }));
     const mr = ctx.mreg;
     const dnote = ctx.mdist != null && ctx.mdist >= 5 ? ` VN-Index có ${ctx.mdist} phiên bị bán phân phối trong 5 tuần: theo O'Neil đây là dấu hiệu xu hướng chịu áp lực, hạn chế mua mới.` : '';
     const note = (mr == null ? '' : mr <= 1 ? `VN-Index đang ở trạng thái ${TA.REG[mr]}: nếu mua chỉ nên mua thăm dò từng phần, tỷ trọng nhỏ, luôn đặt cắt lỗ.` : mr === 2 ? 'VN-Index đang đi ngang: ưu tiên mã mạnh hơn thị trường, giữ tỷ trọng vừa phải.' : `VN-Index đang ở trạng thái ${TA.REG[mr]}: bối cảnh thuận lợi cho mua theo xu hướng.`) + dnote;
@@ -1650,6 +1744,7 @@ function journalSnap(cls, m) {
   if (!pick.length) pick.push({ d: day, s: '-', k: 'none', p: 0 });    // đánh dấu ngày đã ghi
   J.push(...pick); if (J.length > 6000) J.splice(0, J.length - 6000);
   accSave(); log(`Nhật ký: ghi ${pick.length} khuyến nghị ngày ${day}`);
+  macroNews().then(moodSnap).catch(() => {});
 }
 // Bỏ 2 bản ghi sinh ra do lỗi lệch thang giá ngày 07/12/2026 (MSB, BID: DNSE điều chỉnh trước ngày GDKHQ)
 function journalClean() {
@@ -1890,6 +1985,8 @@ async function handle(req, res) {
     if (p.startsWith('/api/push/')) return await handlePush(req, res, p);
     if (p === '/api/journal') return json(res, await journalReport());
     if (p === '/api/research/dist') return json(res, await distStudy(Math.max(20, Math.min(400, +u.searchParams.get('top') || 150))));
+    if (p === '/api/macro') return json(res, await macroNews());
+    if (p === '/api/research/mood') return json(res, await moodStudy());
     if (p === '/api/accdist') return json(res, await accDist());
     if (p === '/api/research/accum') return json(res, await accumStudy(Math.max(20, Math.min(400, +u.searchParams.get('top') || 150))));
     if (p === '/api/research/diplong') return json(res, await dipLongStudy(Math.max(20, Math.min(400, +u.searchParams.get('top') || 150))));

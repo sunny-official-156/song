@@ -258,6 +258,7 @@ textarea{width:100%;min-height:90px;background:var(--bg);border:1px solid var(--
       <select id="clsSec" aria-label="Lọc theo ngành"><option value="">Mọi ngành</option></select>
     </div>
     <div class="card" id="radarBox" style="margin-bottom:12px"><h3>⚡ Radar hôm nay: mã đang chạy <span class="mut" style="font-weight:400" id="radarMsg"></span></h3><ul class="nl" id="radarList"><li class="mut">Đang tải…</li></ul></div>
+    <div class="ctx" id="macroPick" hidden style="margin-bottom:12px"></div>
     <div class="card" id="jnBox" style="margin-bottom:12px"><h3>📒 Nhật ký khuyến nghị: kết quả thực tế <span class="mut" style="font-weight:400" id="jnMsg"></span></h3><div id="jnBody" class="mut" style="font-size:13px">Đang tải…</div></div>
     <div class="ctx" id="clsCtx">Đang phân loại khoảng 250 mã thanh khoản cao (lần đầu mất khoảng 30–60 giây)…</div>
     <div class="cls" id="clsCols"></div>
@@ -267,6 +268,8 @@ textarea{width:100%;min-height:90px;background:var(--bg);border:1px solid var(--
 </section>
 <section id="v-market" class="view">
   <div class="wrap">
+    <h2>Tin vĩ mô & thế giới</h2>
+    <div class="card macroBox" id="macroM"><span class="mut">Đang tải…</span></div>
     <h2>Độ rộng thị trường theo sàn</h2>
     <div class="card scroll"><table class="ex-tbl" id="exTbl"></table></div>
     <h2>Bản đồ nhiệt · 60 mã giao dịch lớn nhất</h2>
@@ -410,6 +413,7 @@ textarea{width:100%;min-height:90px;background:var(--bg);border:1px solid var(--
   <div class="wrap">
     <h2>Tin tức thị trường <span class="mut" style="font-weight:400" id="newsMsg"></span></h2>
     <div class="ctx" id="moodBox" hidden></div>
+    <div class="card macroBox" id="macroN" style="margin-bottom:12px"><span class="mut">Đang tải tin vĩ mô & thế giới…</span></div>
     <div class="bar" style="padding:0 0 10px"><input type="search" id="newsQ" placeholder="Lọc theo mã hoặc từ khoá, ví dụ: HPG, lãi suất…" autocomplete="off">
       <div class="seg" id="newsSent"><button data-f="" class="on">Tất cả</button><button data-f="pos">▲ Tích cực</button><button data-f="neg">▼ Tiêu cực</button></div><span class="mut" id="newsCnt"></span></div>
     <div class="card"><ul class="nl" id="newsList"><li class="mut">Đang tải tin…</li></ul></div>
@@ -452,6 +456,7 @@ textarea{width:100%;min-height:90px;background:var(--bg);border:1px solid var(--
 .plan b{font-size:15px}
 .chk2{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:2px 14px;margin:6px 0 10px;font-size:13px}
 .chk2 span b{display:inline-block;width:18px}.chk2 .no{color:var(--mut)}
+.macroBox .mg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:10px}.macroBox .mg>div{border:1px solid var(--ln);border-radius:10px;padding:8px 10px}.macroBox .mg b{display:block;font-size:16px}.macroBox .tp{border-top:1px solid var(--ln);padding:8px 0}.macroBox .tp a{color:inherit;font-size:13px}
 .qbox{display:grid;gap:8px;border:1px solid var(--ln);border-radius:10px;padding:10px 12px;margin:8px 0;background:rgba(164,124,255,.04)}.qbox b{font-size:13.5px}
 .dim{opacity:.55}.lvl{display:inline-block;padding:2px 8px;border-radius:6px;margin:2px 4px 2px 0;font-size:12px;background:var(--pn2)}
 .act{border-radius:10px;padding:10px 12px;margin:8px 0}.act>b{font-size:17px;display:block}.act.t1{background:rgba(30,212,124,.12)}.act.t0{background:rgba(243,200,69,.12)}.act.t-1,.act.t-2{background:rgba(255,79,95,.13)}
@@ -1796,6 +1801,24 @@ function onRadar(e) {
 }
 function loadRadar() { fetch('/api/radar').then(r => r.json()).then(j => { RAD.list = j.list || []; renderRadar(); }).catch(() => renderRadar()); }
 loadRadar();
+// Tin vĩ mô & thế giới (chỉ số tâm lý: hiển thị để tham khảo, đang thu thập lịch sử để kiểm chứng)
+let MACRO = null;
+const moodCls = l => l === 'Lạc quan' ? 'up' : l === 'Bi quan' ? 'dn' : 'rf';
+function renderMacro() {
+  const m = MACRO; if (!m) return;
+  const g = (t, x) => `<div><span class="mut" style="font-size:12px">${t}</span><b class="${moodCls(x.label)}">${x.label}</b><span class="mut" style="font-size:11.5px">${x.n} tin · ${x.idx > 0 ? '+' : ''}${x.idx}</span></div>`;
+  const ago = t => { const h = (Date.now() - t) / 36e5; return h < 1 ? Math.max(1, Math.round(h * 60)) + ' phút' : h < 24 ? Math.round(h) + ' giờ' : Math.round(h / 24) + ' ngày'; };
+  const html = `${m.warn ? `<div class="act t-1" style="padding:8px 12px;margin-bottom:10px">⚠ ${esc(m.warn)}</div>` : ''}
+    <div class="mg">${g('Trong nước', m.vn)}${g('Thế giới', m.world)}${g('Chung', m.all)}</div>
+    ${m.topics.length ? m.topics.map(tp => `<div class="tp"><b style="font-size:13.5px" class="${tp.net > 0 ? 'up' : tp.net < 0 ? 'dn' : ''}">${tp.net > 0 ? '▲' : tp.net < 0 ? '▼' : '•'} ${esc(tp.t)}</b> <span class="mut" style="font-size:12px">${tp.n} tin · ${tp.scope === 'vn' ? 'trong nước' : 'thế giới'}</span>
+      <div style="font-size:13px;margin:2px 0 4px">${esc(tp.impact)}</div>${tp.items.slice(0, 3).map(x => `<div><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title)}</a> <span class="mut" style="font-size:11.5px">· ${esc(x.src)} · ${ago(x.t)}</span></div>`).join('')}</div>`).join('') : '<div class="mut" style="font-size:13px">Chưa có tin vĩ mô/thế giới đáng chú ý trong 2 ngày qua.</div>'}
+    <div class="note">Nguồn: ${esc((m.sources || []).join(', ') || 'chưa tải được nguồn quốc tế')} + tin thị trường trong nước. Tin được phân loại theo chủ đề và ngành bị ảnh hưởng bằng từ khoá, có thể đọc nhầm ý. Chỉ số tâm lý hiện chỉ để tham khảo: Sóng đang lưu lịch sử hằng ngày để kiểm chứng xem nó có báo trước VN-Index không, trước khi cho ảnh hưởng vào khuyến nghị.</div>`;
+  ['#macroM', '#macroN'].forEach(id => { const el = $(id); if (el) el.innerHTML = html; });
+  const pk = $('#macroPick');
+  if (pk) { pk.hidden = false; pk.innerHTML = `🌏 Tin vĩ mô & thế giới 2 ngày qua: trong nước <b class="${moodCls(m.vn.label)}">${m.vn.label}</b>, thế giới <b class="${moodCls(m.world.label)}">${m.world.label}</b>.${m.warn ? ' ⚠ ' + esc(m.warn) : ''} ${m.topics.filter(t => t.net).slice(0, 2).map(t => esc(t.t) + ': ' + esc(t.impact)).join(' ')}`; }
+}
+function loadMacro() { fetch('/api/macro').then(r => r.json()).then(j => { if (j.topics) { MACRO = j; renderMacro(); } }).catch(() => {}); }
+loadMacro(); setInterval(loadMacro, 15 * 60e3);
 // Tab Gom / Xả
 const FLOW_MORE = { gom: 0, xa: 0 };
 function flowCard(r, kind) {
