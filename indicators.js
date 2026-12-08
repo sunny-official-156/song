@@ -249,7 +249,8 @@
     return { n: rets.length, win: rets.filter(x => x > 0).length / rets.length * 100, exp: rets.reduce((a, b) => a + b, 0) / rets.length * 100, scope };
   }
   /* ---- Điểm Sóng 0–100 ---- */
-  const TIERS = [[75, 'Mua', 2], [62, 'Mua thăm dò / tích luỹ', 1], [48, 'Theo dõi', 0], [35, 'Thận trọng / bán bớt', -1], [-1, 'Tránh / bán', -2]];
+  // Nhãn mức điểm chỉ mô tả SỨC MẠNH, không phải lệnh mua/bán (quyết định mua nằm ở phần Điều kiện mua) — tránh nhầm "điểm 76 = Mua" khi mã chưa đủ điều kiện
+  const TIERS = [[75, 'Rất mạnh', 2], [62, 'Khá mạnh', 1], [48, 'Trung tính', 0], [35, 'Yếu', -1], [-1, 'Rất yếu', -2]];
   function songScore(o) {
     const p = o.plan, cl = (x, a, b) => Math.max(a, Math.min(b, x)), parts = [];
     // 1. Xu hướng (25)
