@@ -1356,6 +1356,9 @@ async function classify() {
         const rs20 = a.chg20 != null && ctx.idx20 != null ? a.chg20 - ctx.idx20 : null;
         let exp5 = null; if (ctx.bt && ctx.mreg != null) { const g = ctx.bt.grid[ctx.mreg][sb][1]; if (g.n >= 100) exp5 = g.avg; }
         const q = quadOf(s.s) || {}, p = pl.price, at = pl.atr;
+        // Nền chặt: 10 phiên gần nhất dao động < 6% và khối lượng cạn (kiểm chứng 150 mã: vào sớm từ nền chặt lỗ ở ca xấu nhỏ hơn hẳn)
+        const tight = (() => { const n = bars.length; if (n < 60) return false; let h = -1e9, l = 1e9; for (let k = n - 10; k < n; k++) { h = Math.max(h, bars[k].h); l = Math.min(l, bars[k].l); }
+          const v10 = bars.slice(-10).reduce((x, y) => x + y.v, 0) / 10, v50 = bars.slice(-60, -10).reduce((x, y) => x + y.v, 0) / 50; return l > 0 && (h / l - 1) * 100 < 6 && v10 < v50 * 0.85; })();
         const sig = k => a.signals.some(x => x.k === k);
         const inZone = pl.pull && p <= pl.pull.hi + 0.5 * at && p >= pl.pull.lo - 0.3 * at;
         const breakout = sig('breakout') && a.volRatio != null && a.volRatio >= 1.5;
@@ -1389,8 +1392,8 @@ async function classify() {
           sscore: ss.total, stier: ss.tier, stone: ss.tone, cmf: ss.cmf, wk: ss.wk && ss.wk.label, win: ss.sim && ss.sim.win,
           ok: chk.list.filter(x => !x.soft && x.ok).length, total: chk.list.filter(x => !x.soft).length,
           news: nsc.n ? { label: nsc.label, severe: !!nsc.severe, flag: nsc.flags[0] && nsc.flags[0].title } : null,
-          pull: pl.pull && { lo: pl.pull.lo, hi: pl.pull.hi, stop: pl.pull.stop, t1: pl.pull.t1, rr: pl.pull.rr }, brk: pl.brk && { entry: pl.brk.entry, stop: pl.brk.stop, t1: pl.brk.t1 },
-          mac: (() => { const m = macroFor(s.s, q.name); return m && m.lines.length ? { sc: m.score, t: m.lines.map(x => (x.e > 0 ? '▲ ' : '▼ ') + x.topic).join(', ') } : null; })(), accOk: !!(qa && qa.acc.strong), tt: qa ? qa.tt.pass + '/' + qa.tt.total : null, flags: qa ? qa.flags.map(f => f.t) : [], vcp: qa && qa.vcp, chase: qa ? qa.chase.on : false, small: qa && (qa.small || qa.ceilRun >= 2),
+          pull: pl.pull && { lo: pl.pull.lo, hi: pl.pull.hi, stop: pl.pull.stop, t1: pl.pull.t1, rr: pl.pull.rr }, brk: pl.brk && { entry: pl.brk.entry, stop: pl.brk.stop, t1: pl.brk.t1, vol: Math.round(pl.brk.vol || 0), dist: +((pl.brk.entry / pl.price - 1) * 100).toFixed(2) }, vcp: !!(qa && qa.vcp), tight,
+          liq: LIQ.get(s.s) || 0, mac: (() => { const m = macroFor(s.s, q.name); return m && m.lines.length ? { sc: m.score, t: m.lines.map(x => (x.e > 0 ? '▲ ' : '▼ ') + x.topic).join(', ') } : null; })(), accOk: !!(qa && qa.acc.strong), tt: qa ? qa.tt.pass + '/' + qa.tt.total : null, flags: qa ? qa.flags.map(f => f.t) : [], vcp: qa && qa.vcp, chase: qa ? qa.chase.on : false, small: qa && (qa.small || qa.ceilRun >= 2),
           stages: cat === 'diplong' ? longDipStages(p, ld) : cat === 'dip' ? dipStages(p) : stagePlan(pl, qa, s, q.quad, ctx.mreg, s.s), spk: spikeShort(qa && qa.spike) };
       } catch { return null; }
     });
@@ -1399,7 +1402,12 @@ async function classify() {
     const mr = ctx.mreg;
     const dnote = ctx.mdist != null && ctx.mdist >= 7 ? ` VN-Index có ${ctx.mdist} phiên bị bán phân phối trong 5 tuần: lịch sử ~5 năm cho thấy từ 7 phiên trở lên VN-Index 1 tháng sau thường giảm (mẫu còn nhỏ), hạn chế mua mới.` : '';
     const note = (mr == null ? '' : mr <= 1 ? `VN-Index đang ở trạng thái ${TA.REG[mr]}: nếu mua chỉ nên mua thăm dò từng phần, tỷ trọng nhỏ, luôn đặt cắt lỗ.` : mr === 2 ? 'VN-Index đang đi ngang: ưu tiên mã mạnh hơn thị trường, giữ tỷ trọng vừa phải.' : `VN-Index đang ở trạng thái ${TA.REG[mr]}: bối cảnh thuận lợi cho mua theo xu hướng.`) + dnote;
-    return { t: Date.now(), scanned, market: mr == null ? null : TA.REG[mr], marketIdx: mr, mdist: ctx.mdist, note, groups };
+    // "Sắp vượt đỉnh": mã đủ thanh khoản (≥ 20 tỷ), xu hướng tăng, giá còn cách điểm vượt đỉnh 0–3% → chuẩn bị TRƯỚC khi giá chạy
+    // Chỉ lấy mã có nền chặt hoặc VCP: kiểm chứng 150 mã cho thấy chỉ "sát đỉnh" thôi không có lợi thế (≈ mua ngẫu nhiên)
+    const pre = ok.filter(r => r.brk && !r.small && r.cat !== 'avoid' && r.cat !== 'dip' && (r.liq || 0) >= 20e9 && r.brk.dist > 0 && r.brk.dist <= 3 && /Tăng/.test(r.trend || '') && (r.tight || r.vcp))
+      .sort((x, y) => ((y.vcp ? 1 : 0) + (y.tight ? 1 : 0) - (x.vcp ? 1 : 0) - (x.tight ? 1 : 0)) || (x.brk.dist - y.brk.dist)).slice(0, 12)
+      .map(r => ({ s: r.s, sec: r.sec, last: r.last, pct: r.pct, sscore: r.sscore, vcp: r.vcp, tight: r.tight, cat: r.cat, entry: r.brk.entry, stop: r.brk.stop, t1: r.brk.t1, vol: r.brk.vol, dist: r.brk.dist, mac: r.mac }));
+    return { t: Date.now(), scanned, market: mr == null ? null : TA.REG[mr], marketIdx: mr, mdist: ctx.mdist, note, groups, pre };
   });
 }
 
@@ -1855,6 +1863,13 @@ function radarTick(b) {
       radarAdd({ s: sym, k: 'newbuy', tone: 'up', px: s.last, title: `🟢 KHUYẾN NGHỊ MUA · ${sym}: vừa đủ điều kiện mua`, body: `Giá ${f(s.last)} (${s.pct >= 0 ? '+' : ''}${s.pct.toFixed(1)}% hôm nay), khối lượng gấp ${pace.toFixed(1)} lần bình thường, đạt ${r.ok}/${r.total} điều kiện, điểm Sóng ${r.sscore}.${inZone ? ` Giá đang trong vùng mua ${f(r.pull.lo)}–${f(r.pull.hi)}, cắt lỗ ${f(r.pull.stop)}.` : r.brk && s.last >= r.brk.entry ? ` Đang vượt đỉnh ${f(r.brk.entry)}, cắt lỗ ${f(r.brk.stop)}, mục tiêu ${f(r.brk.t1)}.` : r.pull ? ` Cắt lỗ tham khảo ${f(r.pull.stop)}, mục tiêu ${f(r.pull.t1)}.` : ''}${chase(s, r)}${weak}` });
     }
     RADAR.clsT = c.t; RADAR.buyDay = day; RADAR.buySet = buyNow;
+  }
+  // Báo SỚM: mã trong danh sách "sắp vượt đỉnh" tiến sát điểm vượt (còn ≤ 1,5%) và khối lượng không yếu → kịp đặt lệnh chờ
+  for (const x of cls.pre || []) {
+    const s = bySym.get(x.s); if (!s || !(s.last > 0)) continue;
+    const d = (x.entry / s.last - 1) * 100, pace = TA.paceOf(s.val, LIQ.get(x.s) || 0, m);
+    if (d > 0 && d <= 1.5 && pace >= 1 && s.pct < 5)
+      radarAdd({ s: x.s, k: 'pre', tone: 'up', px: s.last, title: `⏰ CHUẨN BỊ MUA · ${x.s}: sắp vượt đỉnh ${f(x.entry)}`, body: `Giá ${f(s.last)}, còn ${d.toFixed(1)}% nữa tới đỉnh ${f(x.entry)}${x.vcp ? ' (nền tích luỹ co hẹp – VCP)' : x.tight ? ' (nền chặt, khối lượng cạn)' : ''}. Có thể đặt sẵn lệnh chờ mua quanh ${f(x.entry)}–${f(x.entry * 1.02)}, chỉ mua khi giá vượt đỉnh kèm khối lượng (cả phiên cần ≥ ${Math.round(x.vol).toLocaleString('vi-VN')} cp). Cắt lỗ ${f(x.stop)}, mục tiêu ${f(x.t1)}.${weak}` });
   }
   for (const s of b.stocks) {
     if (!(s.last > 0)) continue;

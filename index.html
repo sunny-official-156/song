@@ -174,7 +174,7 @@ h2{font-size:16px;margin:18px 0 10px;font-weight:700}
 #alForm{flex-wrap:nowrap}#alForm input,#alForm select{flex:1 1 0;width:auto!important;min-width:0}
 @media(max-width:600px){.status #stxt{display:none}}
 #toasts{position:fixed;top:70px;right:14px;z-index:95;display:flex;flex-direction:column;gap:8px;width:min(340px,calc(100vw - 28px))}
-.nbadge[hidden]{display:none!important}.nbadge{display:inline-block;min-width:16px;padding:0 5px;margin-left:5px;border-radius:9px;background:var(--dn);color:#fff;font-size:11px;line-height:16px;text-align:center;font-weight:700}.nfil{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}.nfil button{background:transparent;border:1px solid var(--ln);color:var(--ink);border-radius:16px;padding:5px 12px;font-size:13px;cursor:pointer}.nfil button.on{background:var(--acc);border-color:var(--acc);color:#fff}.nfil .clr{margin-left:auto;color:var(--dn)}.nday{font-size:12px;color:var(--mut);margin:10px 0 4px;font-weight:600}.nday:first-child{margin-top:0}.nit{display:flex;gap:10px;padding:9px 4px;border-top:1px solid var(--ln);cursor:pointer}.nit:hover{background:rgba(164,124,255,.07)}.nit b{display:block;font-size:13.5px}.nit .bd{font-size:13px;color:var(--ink);opacity:.9}.nit .tm{font-size:11.5px;color:var(--mut);white-space:nowrap;margin-left:auto}.nit.new b::after{content:' • mới';color:var(--dn);font-size:11px}.toast{background:#1b1630;border:1px solid var(--acc);border-radius:10px;padding:10px 14px;box-shadow:0 10px 30px rgba(0,0,0,.5);animation:slide .25s ease-out;cursor:pointer}
+.pre{width:100%;border-collapse:collapse;font-size:13px}.pre th{text-align:left;color:var(--mut);font-weight:500;font-size:12px;padding:4px 6px}.pre td{padding:6px;border-top:1px solid var(--ln);vertical-align:top}.pre tr[data-s]{cursor:pointer}.pre tr[data-s]:hover{background:rgba(164,124,255,.07)}.tw{overflow-x:auto}.nbadge[hidden]{display:none!important}.nbadge{display:inline-block;min-width:16px;padding:0 5px;margin-left:5px;border-radius:9px;background:var(--dn);color:#fff;font-size:11px;line-height:16px;text-align:center;font-weight:700}.nfil{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}.nfil button{background:transparent;border:1px solid var(--ln);color:var(--ink);border-radius:16px;padding:5px 12px;font-size:13px;cursor:pointer}.nfil button.on{background:var(--acc);border-color:var(--acc);color:#fff}.nfil .clr{margin-left:auto;color:var(--dn)}.nday{font-size:12px;color:var(--mut);margin:10px 0 4px;font-weight:600}.nday:first-child{margin-top:0}.nit{display:flex;gap:10px;padding:9px 4px;border-top:1px solid var(--ln);cursor:pointer}.nit:hover{background:rgba(164,124,255,.07)}.nit b{display:block;font-size:13.5px}.nit .bd{font-size:13px;color:var(--ink);opacity:.9}.nit .tm{font-size:11.5px;color:var(--mut);white-space:nowrap;margin-left:auto}.nit.new b::after{content:' • mới';color:var(--dn);font-size:11px}.toast{background:#1b1630;border:1px solid var(--acc);border-radius:10px;padding:10px 14px;box-shadow:0 10px 30px rgba(0,0,0,.5);animation:slide .25s ease-out;cursor:pointer}
 .sig{display:grid;grid-template-columns:22px minmax(0,1fr);gap:6px;align-items:start;margin:8px 0;font-size:14px;cursor:pointer}.sig input{margin-top:3px;width:17px;height:17px;accent-color:var(--acc)}.sig .mut{font-size:12.5px}
 .toast b{display:block}.toast.dn{border-color:var(--dn);background:#2a1418}.toast.up{border-color:var(--up);background:#0f2a1c}
 textarea{width:100%;min-height:90px;background:var(--bg);border:1px solid var(--ln);border-radius:8px;color:var(--ink);padding:10px;font:13px/1.4 ui-monospace,monospace}
@@ -259,6 +259,8 @@ textarea{width:100%;min-height:90px;background:var(--bg);border:1px solid var(--
       <select id="clsSec" aria-label="Lọc theo ngành"><option value="">Mọi ngành</option></select>
     </div>
     <div class="card" id="radarBox" style="margin-bottom:12px"><h3>⚡ Radar hôm nay: mã đang chạy <span class="mut" style="font-weight:400" id="radarMsg"></span></h3><ul class="nl" id="radarList"><li class="mut">Đang tải…</li></ul></div>
+    <div class="card" id="preBox" style="margin-bottom:12px"><h3>🎯 Sắp vượt đỉnh: chuẩn bị TRƯỚC khi giá chạy <span class="mut" style="font-weight:400" id="preMsg"></span></h3><div id="preList"><span class="mut">Đang tải…</span></div>
+      <div class="note" style="margin-top:6px">Mã thanh khoản ≥ 20 tỷ/phiên, xu hướng tăng, giá còn cách điểm vượt đỉnh 0–3%, đang có nền chặt (10 phiên dao động &lt; 6%, khối lượng cạn) hoặc nền VCP. Kiểm chứng 150 mã ~5 năm: mua từ nền chặt sát đỉnh 1 tháng sau TB +2,0–2,3%, 55–58% có lãi, 10% ca tệ nhất chỉ −7% (mua ngẫu nhiên −11 đến −13%); khoảng 58% mã sát đỉnh vượt thật trong 10 phiên. Cách dùng: đặt cảnh báo giá hoặc lệnh chờ mua quanh điểm vượt; chỉ mua khi giá vượt đỉnh kèm khối lượng. Khi giá còn cách ≤ 1,5%, web gửi thông báo "⏰ CHUẨN BỊ MUA". Không phải mã nào cũng vượt được: thủng mức cắt lỗ thì huỷ.</div></div>
     <div class="ctx" id="macroPick" hidden style="margin-bottom:12px"></div>
     <div class="card" id="jnBox" style="margin-bottom:12px"><h3>📒 Nhật ký khuyến nghị: kết quả thực tế <span class="mut" style="font-weight:400" id="jnMsg"></span></h3><div id="jnBody" class="mut" style="font-size:13px">Đang tải…</div></div>
     <div class="ctx" id="clsCtx">Đang phân loại khoảng 250 mã thanh khoản cao (lần đầu mất khoảng 30–60 giây)…</div>
@@ -1380,6 +1382,9 @@ function renderCls() {
   const secs = [...new Set(r.groups.flatMap(g => g.rows.map(x => x.sec)).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'vi'));
   sel.innerHTML = '<option value="">Mọi ngành</option>' + secs.map(x => `<option${x === cur ? ' selected' : ''}>${esc(x)}</option>`).join('');
   const flt = rows => rows.filter(x => (clsEx === 'ALL' || x.ex === clsEx) && (!sel.value || x.sec === sel.value));
+  const pre = r.pre || [];
+  $('#preMsg').textContent = `· ${pre.length} mã`;
+  $('#preList').innerHTML = pre.length ? `<div class="tw"><table class="pre"><thead><tr><th>Mã</th><th>Giá</th><th>Điểm vượt đỉnh</th><th>Còn cách</th><th>Cắt lỗ</th><th>Mục tiêu</th><th>KL cần cả phiên</th><th></th></tr></thead><tbody>${pre.map(x => `<tr data-s="${esc(x.s)}"><td><b>${esc(x.s)}</b> ${sbadge(x.sscore)}<div class="mut" style="font-size:11.5px">${esc(x.sec || '')}</div></td><td>${P(x.last)}</td><td><b class="up">${x.entry.toFixed(2)}</b></td><td>${x.dist.toFixed(1)}%</td><td class="dn">${x.stop.toFixed(2)}</td><td class="rf">${x.t1.toFixed(2)}</td><td>${Math.round(x.vol).toLocaleString('vi-VN')}</td><td>${x.vcp ? '<span class="tag">nền VCP</span>' : ''}${x.tight ? '<span class="tag">nền chặt</span>' : ''}${x.mac ? ` <span class="${x.mac.sc > 0 ? 'up' : x.mac.sc < 0 ? 'dn' : 'mut'}" style="font-size:12px">🌏</span>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<span class="mut" style="font-size:13px">Hiện chưa có mã nào đủ thanh khoản nằm sát điểm vượt đỉnh.</span>';
   $('#clsCtx').className = 'ctx ' + (r.marketIdx == null ? '' : r.marketIdx <= 1 ? 'r' : r.marketIdx === 2 ? 'y' : 'g');
   $('#clsCtx').innerHTML = `<b>Bối cảnh:</b> ${esc(r.note || '')}`;
   $('#clsMsg').textContent = `· ${r.scanned} mã · cập nhật ${new Date(r.t).toLocaleTimeString('vi-VN')}`;
@@ -1397,7 +1402,7 @@ function renderCls() {
 }
 $('#clsEx').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; clsEx = b.dataset.ex; $$('#clsEx button').forEach(x => x.classList.toggle('on', x === b)); renderCls(); });
 $('#clsSec').addEventListener('change', renderCls);
-['#clsCols', '#clsAvoid'].forEach(id => $(id).addEventListener('click', e => { const m = e.target.closest('[data-more]'); if (m) { clsMore[m.dataset.more] = 1; return renderCls(); } const c = e.target.closest('[data-s]'); if (c) openDetail(c.dataset.s); }));
+['#clsCols', '#clsAvoid', '#preList'].forEach(id => $(id).addEventListener('click', e => { const m = e.target.closest('[data-more]'); if (m) { clsMore[m.dataset.more] = 1; return renderCls(); } const c = e.target.closest('[data-s]'); if (c) openDetail(c.dataset.s); }));
 setInterval(() => { if (S.view === 'pick') loadCls(); }, 5 * 60e3);
 /* ---- kế hoạch giao dịch ---- */
 const f2 = x => x == null ? '—' : (+x).toFixed(2);
@@ -2072,7 +2077,7 @@ function notiAdd(title, body, s) {
   store.set('notiLog', a.filter(x => now - x.t < 30 * 864e5).slice(0, 200));
   if (S.view === 'noti') loadNoti(true); else notiBadge();
 }
-const notiKind = x => /CẢNH BÁO GIÁ/.test(x.title) ? 'price' : /KHUYẾN NGHỊ BÁN|CHỐT LỜI|CẮT LỖ/.test(x.title) ? 'sell' : /KHUYẾN NGHỊ MUA|CÂN NHẮC MUA/.test(x.title) ? 'buy' : /CẢNH BÁO|⚠/.test(x.title) ? 'warn' : 'other';
+const notiKind = x => /CẢNH BÁO GIÁ/.test(x.title) ? 'price' : /KHUYẾN NGHỊ BÁN|CHỐT LỜI|CẮT LỖ/.test(x.title) ? 'sell' : /KHUYẾN NGHỊ MUA|CÂN NHẮC MUA|CHUẨN BỊ MUA/.test(x.title) ? 'buy' : /CẢNH BÁO|⚠/.test(x.title) ? 'warn' : 'other';
 async function notiEndpoint() {
   try { if (!WP.on || !navigator.serviceWorker) return null; const r = await navigator.serviceWorker.ready; const sub = await r.pushManager.getSubscription(); return sub ? sub.endpoint : null; } catch { return null; }
 }
