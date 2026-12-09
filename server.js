@@ -1021,7 +1021,8 @@ function buyChecks({ pl, a, sb, rs20, quad, ss, nsc, ra, mr, q, mdist, fnet, tig
     { k: 'rsi', ok: pl.rsi == null || pl.rsi <= 72, t: 'Chưa quá mua (RSI ≤ 72)' },
     { k: 'entry', ok: breakout || setup, t: breakout ? 'Vừa vượt đỉnh kèm khối lượng lớn' : setup ? 'Nền chặt sát đỉnh: điểm mua sớm đã kiểm chứng' : 'Có điểm mua đã kiểm chứng (vượt đỉnh kèm khối lượng, hoặc nền chặt sát đỉnh)' },
     { k: 'rr', ok: breakout || setup || !pl.pull || pl.pull.rr >= 1.5, t: 'Lãi/rủi ro ≥ 1,5 (kháng cự không quá gần)' },
-    { k: 'hist', ok: !sim || sim.n < 20 || sim.win >= 35 || sim.exp >= 0, t: 'Lịch sử kiểu mua này ở mã này không thua lỗ' },
+    // 09/12: mô phỏng này dựa trên kiểu mua "về Vùng mua" (đã bỏ vì không có lợi thế) → không còn khớp điểm mua mới, chỉ để tham khảo
+    { k: 'hist', soft: 1, ok: !sim || sim.n < 20 || sim.win >= 35 || sim.exp >= 0, t: 'Lịch sử mua khi chỉnh về hỗ trợ ở mã này không thua lỗ (tham khảo)' },
     { k: 'sector', ok: !quad || quad === 'lead' || quad === 'improve', t: 'Ngành dẫn dắt hoặc đang mạnh lên' },
     { k: 'news', hard: 1, ok: !(nsc && (nsc.severe || nsc.label === 'Tiêu cực')), t: 'Không có tin tiêu cực' },
     { k: 'fund', ok: !ra || ra.pe == null || ra.pe > 0, t: 'Doanh nghiệp đang có lãi (P/E dương)' },
@@ -1207,6 +1208,52 @@ async function accumStudy(top = 150) {
     const sum = L => L.length >= 5 ? { n: L.length, avg: +(L.reduce((a, x) => a + x, 0) / L.length).toFixed(2), med: +[...L].sort((a, z) => a - z)[Math.floor(L.length / 2)].toFixed(1), win: Math.round(L.filter(x => x > 0).length / L.length * 100) } : (L.length ? { n: L.length } : null);
     const out = {}; for (const k of K) out[k] = Object.fromEntries(Object.keys(H).map(h => [h, sum(G[k][h])]));
     return { t: Date.now(), stocks: list.length, note: 'Mua giá đóng cửa phiên có dấu hiệu, giữ 10 phiên / 1 tháng / 3 tháng; so với nền (mọi ngày). Mỗi dấu hiệu trên một mã cách nhau ≥ 10 phiên. Dữ liệu ~5,5 năm.', groups: out };
+  });
+}
+
+/* ---------- Nghiên cứu: bộ điều kiện "Đủ điều kiện mua" có quá chặt không? Bỏ từng điều kiện xem kết quả thay đổi thế nào (09/12) ---------- */
+async function buyRuleStudy(top = 150) {
+  return cached('buyrule:' + top, 12 * 3600e3, async () => {
+    const b = await getBoard(), ib = (await history('VNINDEX', '1D', 2000)).bars;
+    const ic = new Map(ib.map((x, i) => [dayKey(x.t), i])), IC = ib.map(x => x.c);
+    const iUp = ib.map((x, i) => i >= 50 && IC[i] > IC.slice(i - 49, i + 1).reduce((a, y) => a + y, 0) / 50);
+    const list = b.stocks.filter(s => /^[A-Z0-9]{3}$/.test(s.s)).sort((x, y) => rankVal(y) - rankVal(x)).slice(0, top);
+    const G = {}, perDay = { up: new Map(), dn: new Map() };
+    const put = (k, r21, r10) => { const g = G[k] = G[k] || { m1: [], d10: [] }; if (r21 != null) g.m1.push(r21); if (r10 != null) g.d10.push(r10); };
+    await pool(list, 6, async s => {
+      let bars; try { bars = (await history(s.s, '1D', 1500)).bars; } catch { return; }
+      const L = bars.length, C = bars.map(x => x.c), V = bars.map(x => x.v);
+      const pc = [0]; for (let i = 0; i < L; i++) pc.push(pc[i] + C[i]); const ma = (k, i) => (pc[i + 1] - pc[i - k + 1]) / k;
+      const last = {};
+      for (let i = 200; i < L - 10; i++) {
+        const val20 = bars.slice(i - 19, i + 1).reduce((a, x) => a + x.c * x.v * 1000, 0) / 20; if (val20 < 3e9) continue;
+        const p = C[i], m20 = ma(20, i), m50 = ma(50, i), m150 = ma(150, i);
+        if (!(p > m20 && m20 > m50)) continue;                                                     // xu hướng tăng (bắt buộc)
+        let h20 = -1e9; for (let k = i - 20; k < i; k++) h20 = Math.max(h20, bars[k].h);
+        const a20 = V.slice(i - 20, i).reduce((a, x) => a + x, 0) / 20, brk = p > h20 && V[i] >= a20 * 1.5;
+        let h60 = -1e9, h10 = -1e9, l10 = 1e9; for (let k = i - 60; k < i; k++) h60 = Math.max(h60, bars[k].h); for (let k = i - 9; k <= i; k++) { h10 = Math.max(h10, bars[k].h); l10 = Math.min(l10, bars[k].l); }
+        const dry = V.slice(i - 9, i + 1).reduce((a, x) => a + x, 0) / 10 < V.slice(i - 59, i - 9).reduce((a, x) => a + x, 0) / 50 * 0.85;
+        const setup = p < h60 && (h60 / p - 1) * 100 <= 3 && (h10 / l10 - 1) * 100 < 6 && dry && val20 >= 20e9;
+        if (!brk && !setup) continue;                                                               // điểm mua đã kiểm chứng (bắt buộc)
+        const j = ic.get(dayKey(bars[i].t)); if (j == null || j < 20) continue;
+        const c = { week: m50 >= m150, rs: (p / C[i - 20] - 1) * 100 - (IC[j] / IC[j - 20] - 1) * 100 > 0, liq: val20 >= 20e9 };
+        let mf = 0, vv = 0; for (let k = i - 19; k <= i; k++) { const r = bars[k].h - bars[k].l; if (r > 0) { mf += ((C[k] - bars[k].l) - (bars[k].h - C[k])) / r * V[k]; vv += V[k]; } } c.cmf = vv ? mf / vv >= 0 : true;
+        { let g = 0, l = 0; for (let k = i - 13; k <= i; k++) { const d = C[k] - C[k - 1]; if (d > 0) g += d; else l -= d; } c.rsi = !(l ? 100 - 100 / (1 + g / l) > 72 : true); }
+        c.mkt = !!iUp[j];
+        if (last.x != null && i - last.x < 5) continue; last.x = i;
+        const r21 = i + 21 < L ? (C[i + 21] / p - 1) * 100 : null, r10 = (C[i + 10] / p - 1) * 100;
+        const K = Object.keys(c), allOk = K.every(k => c[k]);
+        put('entry_only', r21, r10);
+        if (allOk) { put('all', r21, r10); const dk = dayKey(bars[i].t), M = perDay[c.mkt ? 'up' : 'dn']; M.set(dk, (M.get(dk) || 0) + 1); }
+        for (const k of K) { if (K.every(x => x === k || c[x])) put('all_minus_' + k, r21, r10); put((c[k] ? 'with_' : 'without_') + k, r21, r10); }
+      }
+    });
+    const sm = L => L.length >= 30 ? { n: L.length, avg: +(L.reduce((a, x) => a + x, 0) / L.length).toFixed(2), win: Math.round(L.filter(x => x > 0).length / L.length * 100), p10: +[...L].sort((a, z) => a - z)[Math.floor(L.length * 0.1)].toFixed(1) } : (L.length ? { n: L.length } : null);
+    const daysUp = ib.filter((x, i) => iUp[i]).length, daysDn = ib.length - 50 - daysUp;
+    const sumMap = M => [...M.values()].reduce((a, x) => a + x, 0);
+    return { t: Date.now(), stocks: list.length, perDay: { marketUp: +(sumMap(perDay.up) / Math.max(1, daysUp)).toFixed(2), marketDown: +(sumMap(perDay.dn) / Math.max(1, daysDn)).toFixed(2) },
+      groups: Object.fromEntries(Object.keys(G).sort().map(k => [k, { m1: sm(G[k].m1), d10: sm(G[k].d10) }])),
+      note: 'Chỉ xét ngày có xu hướng tăng + điểm mua đã kiểm chứng (vượt đỉnh 20 phiên KL ≥1,5× hoặc nền chặt sát đỉnh). Điều kiện thêm: week (MA50 ≥ MA150 ~ xu hướng tuần không giảm), rs (mạnh hơn VN-Index 20 phiên), liq (≥20 tỷ), cmf (dòng tiền 20 phiên ≥ 0), rsi (≤72), mkt (VN-Index trên MA50). all_minus_X = đạt mọi điều kiện trừ X. perDay = số mã đạt "all" trung bình mỗi phiên (trong 150 mã, mỗi mã cách nhau ≥5 phiên).' };
   });
 }
 
@@ -2458,6 +2505,7 @@ async function handle(req, res) {
     if (p === '/api/research/mood') return json(res, await moodStudy());
     if (p === '/api/accdist') return json(res, await accDist());
     if (p === '/api/research/accum') return json(res, await accumStudy(Math.max(20, Math.min(400, +u.searchParams.get('top') || 150))));
+    if (p === '/api/research/buyrule') return json(res, await buyRuleStudy(Math.max(20, Math.min(300, +u.searchParams.get('top') || 150))));
     if (p === '/api/research/mktmove') return json(res, await mktMoveStudy());
     if (p === '/api/research/pull') return json(res, await pullStudy(Math.max(20, Math.min(300, +u.searchParams.get('top') || 120))));
     if (p === '/api/research/radar') return json(res, await radarStudy());
