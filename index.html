@@ -215,6 +215,7 @@ textarea{width:100%;min-height:90px;background:var(--bg);border:1px solid var(--
       <div class="card"><h3>Cảnh báo tự động</h3>
         <label class="sig"><input type="checkbox" id="sigHold"><span><b>Cảnh báo bán cho mã đang giữ</b><br><span class="mut">Thủng điểm cắt lỗ, sắp chạm điểm dừng, chạm mục tiêu chốt lời, hồi lên mức bán bớt, rơi hoặc tăng mạnh bất ngờ (±3% trong 15 phút), sàn/trần.</span></span></label>
         <label class="sig"><input type="checkbox" id="sigBuy"><span><b>Báo mua khi có mã đang chạy</b><br><span class="mut">Mã đã qua bộ lọc vượt đỉnh kèm khối lượng lớn, mã về đúng vùng mua, hoặc mã thanh khoản tốt tăng nhanh kèm khối lượng gấp 1,5 lần bình thường.</span></span></label>
+        <label class="sig"><input type="checkbox" id="sigMkt"><span><b>Cảnh báo thị trường chung</b><br><span class="mut">VN-Index bị bán tháo hoặc tăng mạnh trong phiên (kèm phần lớn mã cùng chiều), và tin rất xấu / cực tốt toàn thị trường (từ ít nhất 2 nguồn). Để kịp hạ tỷ trọng hoặc chuẩn bị mua.</span></span></label>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 4px"><button class="btn" id="wpBtn" type="button">Bật thông báo về điện thoại</button><button class="del" id="wpTest" type="button" hidden>Gửi thử</button></div>
         <div class="mut" id="wpMsg" style="font-size:13px"></div>
         <h3 style="margin-top:14px">Cảnh báo giá tự đặt</h3>
@@ -418,7 +419,7 @@ textarea{width:100%;min-height:90px;background:var(--bg);border:1px solid var(--
 <section id="v-noti" class="view">
   <div class="wrap">
     <h2>Thông báo <span class="mut" style="font-weight:400;font-size:14px" id="notiMsg"></span></h2>
-    <div class="nfil" id="notiF"><button data-f="all" class="on">Tất cả</button><button data-f="buy">Khuyến nghị mua</button><button data-f="sell">Bán / cắt lỗ / chốt lời</button><button data-f="warn">Cảnh báo</button><button data-f="price">Cảnh báo giá</button><button id="notiClr" class="clr">Xoá lịch sử</button></div>
+    <div class="nfil" id="notiF"><button data-f="all" class="on">Tất cả</button><button data-f="buy">Khuyến nghị mua</button><button data-f="sell">Bán / cắt lỗ / chốt lời</button><button data-f="warn">Cảnh báo</button><button data-f="price">Cảnh báo giá</button><button data-f="mkt">Thị trường chung</button><button id="notiClr" class="clr">Xoá lịch sử</button></div>
     <div id="notiList" class="card"><span class="mut">Đang tải…</span></div>
     <div class="note">Gồm thông báo đẩy gửi về máy này (lưu 30 ngày trên máy chủ) và các cảnh báo hiện trên trang khi đang mở web (lưu trên trình duyệt này). Bấm vào một thông báo để xem chi tiết mã.</div>
   </div>
@@ -1813,12 +1814,13 @@ $('#dAlForm').addEventListener('submit', e => { e.preventDefault(); $('#dPfMsg')
 setInterval(() => { if (PF.list.length) pfLoadMeta(); }, 5 * 60e3);
 
 /* ---- cảnh báo tự động: bán cho danh mục, báo mua mã đang chạy, thông báo đẩy về điện thoại ---- */
-const SIG = Object.assign({ hold: true, buy: true }, store.get('sig', {}));
+const SIG = Object.assign({ hold: true, buy: true, mkt: true }, store.get('sig', {}));
 const vnMinC = () => { const d = new Date(Date.now() + 7 * 3600e3); return d.getUTCHours() * 60 + d.getUTCMinutes(); };
 const RING = new Map();
 let WARN = store.get('warned', { d: '', k: {} });
 function warnedOnce(key) { const d = today(); if (WARN.d !== d) WARN = { d, k: {} }; if (WARN.k[key]) return false; WARN.k[key] = 1; store.set('warned', WARN); return true; }
-$('#sigHold').checked = SIG.hold; $('#sigBuy').checked = SIG.buy;
+$('#sigHold').checked = SIG.hold; $('#sigBuy').checked = SIG.buy; $('#sigMkt').checked = SIG.mkt;
+$('#sigMkt').addEventListener('change', e => { SIG.mkt = e.target.checked; store.set('sig', SIG); wpSync(); });
 $('#sigHold').addEventListener('change', e => { SIG.hold = e.target.checked; store.set('sig', SIG); wpSync(); });
 $('#sigBuy').addEventListener('change', e => { SIG.buy = e.target.checked; store.set('sig', SIG); wpSync(); });
 
@@ -1832,7 +1834,8 @@ function renderRadar() {
 function onRadar(e) {
   if (RAD.list.some(x => x.id === e.id)) return;
   RAD.list.unshift(e); renderRadar();
-  if (SIG.buy) notify(e.title, e.body, 'up', e.s);
+  if (e.mkt) { if (SIG.mkt) notify(e.title, e.body, e.tone === 'dn' ? 'dn' : 'up', ''); }
+  else if (SIG.buy && !e.nopush) notify(e.title, e.body, 'up', e.s);
 }
 function loadRadar() { fetch('/api/radar').then(r => r.json()).then(j => { RAD.list = j.list || []; renderRadar(); }).catch(() => renderRadar()); }
 loadRadar();
@@ -1903,7 +1906,7 @@ const u8 = b => { const s = atob(b.replace(/-/g, '+').replace(/_/g, '/') + '==='
 const wpSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && location.protocol === 'https:';
 const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-const wpCfg = () => ({ buy: SIG.buy, holdOn: SIG.hold, hold: PF.list.map(h => ({ s: h.s, q: h.q, p: h.p, d: h.d })), alerts: AL.list.filter(a => a.on).map(a => ({ id: a.id, s: a.s, t: a.t, v: a.v })) });
+const wpCfg = () => ({ buy: SIG.buy, holdOn: SIG.hold, mkt: SIG.mkt, hold: PF.list.map(h => ({ s: h.s, q: h.q, p: h.p, d: h.d })), alerts: AL.list.filter(a => a.on).map(a => ({ id: a.id, s: a.s, t: a.t, v: a.v })) });
 const postJ = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json());
 function wpRender(msg) {
   const b = $('#wpBtn'), t = $('#wpTest'), m = $('#wpMsg');
@@ -2148,7 +2151,7 @@ function notiAdd(title, body, s) {
   store.set('notiLog', a.filter(x => now - x.t < 30 * 864e5).slice(0, 200));
   if (S.view === 'noti') loadNoti(true); else notiBadge();
 }
-const notiKind = x => /CẢNH BÁO GIÁ/.test(x.title) ? 'price' : /KHUYẾN NGHỊ BÁN|CHỐT LỜI|CẮT LỖ/.test(x.title) ? 'sell' : /KHUYẾN NGHỊ MUA|CÂN NHẮC MUA|CHUẨN BỊ MUA/.test(x.title) ? 'buy' : /CẢNH BÁO|⚠/.test(x.title) ? 'warn' : 'other';
+const notiKind = x => /THỊ TRƯỜNG/.test(x.title) ? 'mkt' : /CẢNH BÁO GIÁ/.test(x.title) ? 'price' : /KHUYẾN NGHỊ BÁN|CHỐT LỜI|CẮT LỖ/.test(x.title) ? 'sell' : /KHUYẾN NGHỊ MUA|CÂN NHẮC MUA|CHUẨN BỊ MUA/.test(x.title) ? 'buy' : /CẢNH BÁO|⚠/.test(x.title) ? 'warn' : 'other';
 async function notiEndpoint() {
   try { if (!WP.on || !navigator.serviceWorker) return null; const r = await navigator.serviceWorker.ready; const sub = await r.pushManager.getSubscription(); return sub ? sub.endpoint : null; } catch { return null; }
 }
