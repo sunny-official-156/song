@@ -2035,6 +2035,22 @@ function mktTick(b) {
   if (pct >= 2.5 && adv >= 60 && !mktSeen('up2')) mktPush({ k: 'up2', tone: 'up', title: `🟢 THỊ TRƯỜNG TĂNG BÙNG NỔ · VN-Index +${P(pct)}%`, body: `VN-Index ${f(ix.value)} (+${P(pct)}%), ${adv.toFixed(0)}% mã thanh khoản lớn đang tăng. ${st.up2 || ''}Việc nên làm: xem tab Gợi ý và bảng "Sắp vượt đỉnh" để chọn mã khoẻ có điểm mua; không mua mã đã tăng trần hay mã nhỏ chạy theo.` });
   else if (pct >= 1.5 && adv >= 65 && !mktSeen('up1')) mktPush({ k: 'up1', tone: 'up', title: `🟢 THỊ TRƯỜNG TĂNG MẠNH · VN-Index +${P(pct)}%`, body: `VN-Index ${f(ix.value)} (+${P(pct)}%), ${adv.toFixed(0)}% mã thanh khoản lớn đang tăng. ${st.up1 || ''}Việc nên làm: xem tab Gợi ý, ưu tiên mã vừa vượt đỉnh kèm khối lượng hoặc nền chặt sát đỉnh; đừng đuổi mã đã chạy xa.` });
 }
+// (c) XU HƯỚNG thị trường đổi chiều (chị yêu cầu 09/12): so trạng thái VN-Index cuối phiên (14:40) với lần lưu trước
+function mktRegimeTick(mr, m) {
+  if (mr == null || m < 880 || !ACC.data) return;
+  const day = vnDay(Date.now()), H = ACC.data.mktReg = ACC.data.mktReg || [];
+  if (H.length && H[H.length - 1].d === day) return;
+  const prev = H.length ? H[H.length - 1].r : null;
+  H.push({ d: day, r: mr }); if (H.length > 400) H.splice(0, H.length - 400); accSave();
+  if (prev == null || prev === mr) return;
+  const R = TA.REG, up = mr > prev;
+  const turnUp = prev <= 1 && mr >= 2, turnDn = prev >= 2 && mr <= 1;          // đổi chiều thật: từ giảm sang không giảm, hoặc ngược lại
+  if (!turnUp && !turnDn && Math.abs(mr - prev) < 2) return;                     // thay đổi nhỏ trong cùng chiều: không báo
+  mktPush({ k: 'reg' + mr, tone: up ? 'up' : 'dn',
+    title: up ? `📈 XU HƯỚNG THỊ TRƯỜNG CHUYỂN TỐT · ${R[prev]} → ${R[mr]}` : `📉 XU HƯỚNG THỊ TRƯỜNG CHUYỂN XẤU · ${R[prev]} → ${R[mr]}`,
+    body: up ? `VN-Index cuối phiên chuyển từ "${R[prev]}" sang "${R[mr]}". Việc nên làm: bắt đầu xem lại tab Gợi ý và bảng "Sắp vượt đỉnh"; có thể mua dần mã có điểm mua, tăng tỷ trọng từng bước, không dồn hết một lần.`
+      : `VN-Index cuối phiên chuyển từ "${R[prev]}" sang "${R[mr]}". Việc nên làm: rà danh mục, mã yếu hoặc sát điểm dừng thì hạ tỷ trọng; hạn chế mua mới, giữ nhiều tiền mặt hơn. Mã còn khoẻ, chưa thủng điểm dừng thì chưa cần bán.` });
+}
 let MKT_STUDY = {};   // câu số liệu lịch sử đính kèm thông báo, nạp từ mktMoveStudy
 async function mktStudyLoad() { try { const r = await mktMoveStudy(), g = r.groups, T = (k, w) => { const x = g[k]; return x && x.d10 && x.d10.n >= 10 ? `Lịch sử ${x.d10.n} lần VN-Index ${w}: 10 phiên sau TB ${x.d10.avg > 0 ? '+' : ''}${x.d10.avg.toFixed(1).replace('.', ',')}%, ${x.d10.win}% số lần tăng${x.dd10 && x.dd10.avg != null ? `, có lúc giảm sâu thêm TB ${x.dd10.avg.toFixed(1).replace('.', ',')}%` : ''}. ` : ''; };
   MKT_STUDY = { dn1: T('down1.5', 'giảm ≥ 1,5%'), dn2: T('down2.5', 'giảm ≥ 2,5%'), up1: T('up1.5', 'tăng ≥ 1,5%'), up2: T('up2.5', 'tăng ≥ 2,5%') }; } catch {} }
@@ -2091,6 +2107,7 @@ function radarTick(b) {
   const cls = c.v, rows = new Map();
   for (const g of cls.groups) for (const r of g.rows) rows.set(r.s, r);
   journalSnap(cls, m);
+  try { mktRegimeTick(cls.marketIdx, m); } catch {}
   if (m >= 880) fhistSnap(b);
   const weak = cls.marketIdx != null && cls.marketIdx <= 1 ? ' Thị trường đang yếu: chỉ mua thăm dò, tỷ trọng nhỏ, luôn đặt cắt lỗ.' : '';
   const f = x => (+x).toFixed(2);
@@ -2503,4 +2520,4 @@ if (require.main === module) {
     }).catch(e => log('⚠ Chưa tải được bảng giá:', e.message));
   });
 }
-module.exports = { handle, _mkt: { mktTick: (b) => mktTick(b), mktNewsTick: () => mktNewsTick(), MKT }, tradePlan, prevStopOf, _setBoard: b => { lastBoard = b; }, normVPS, mergeLive, analyze: TA.analyze, _cache: cache, _acc: ACC, _macro: { macroGroups, macroFor, imgOf }, _radarAdd: radarAdd, _radar: { radarTick, RADAR, RING, LIQ } };
+module.exports = { handle, _mkt: { mktTick: (b) => mktTick(b), mktNewsTick: () => mktNewsTick(), mktRegimeTick: (a, b) => mktRegimeTick(a, b), MKT }, tradePlan, prevStopOf, _setBoard: b => { lastBoard = b; }, normVPS, mergeLive, analyze: TA.analyze, _cache: cache, _acc: ACC, _macro: { macroGroups, macroFor, imgOf }, _radarAdd: radarAdd, _radar: { radarTick, RADAR, RING, LIQ } };
