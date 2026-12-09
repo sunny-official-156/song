@@ -1581,7 +1581,7 @@ async function classify() {
           ok: chk.list.filter(x => !x.soft && x.ok).length, total: chk.list.filter(x => !x.soft).length,
           news: nsc.n ? { label: nsc.label, severe: !!nsc.severe, flag: nsc.flags[0] && nsc.flags[0].title } : null,
           pull: pl.pull && { lo: pl.pull.lo, hi: pl.pull.hi, stop: pl.pull.stop, t1: pl.pull.t1, rr: pl.pull.rr }, brk: pl.brk && { entry: pl.brk.entry, stop: pl.brk.stop, t1: pl.brk.t1, vol: Math.round(pl.brk.vol || 0), dist: +((pl.brk.entry / pl.price - 1) * 100).toFixed(2) }, vcp: !!(qa && qa.vcp), tight,
-          liq: LIQ.get(s.s) || 0, mac: (() => { const m = macroFor(s.s, q.name); return m && m.lines.length ? { sc: m.score, t: m.lines.map(x => (x.e > 0 ? '▲ ' : '▼ ') + x.topic).join(', ') } : null; })(), accOk: !!(qa && qa.acc.strong), tt: qa ? qa.tt.pass + '/' + qa.tt.total : null, flags: qa ? qa.flags.map(f => f.t) : [], vcp: qa && qa.vcp, chase: qa ? qa.chase.on : false, small: qa && (qa.small || qa.ceilRun >= 2),
+          liq: LIQ.get(s.s) || 0, dist: !!(qa && qa.distStrong), mac: (() => { const m = macroFor(s.s, q.name); return m && m.lines.length ? { sc: m.score, t: m.lines.map(x => (x.e > 0 ? '▲ ' : '▼ ') + x.topic).join(', ') } : null; })(), accOk: !!(qa && qa.acc.strong), tt: qa ? qa.tt.pass + '/' + qa.tt.total : null, flags: qa ? qa.flags.map(f => f.t) : [], vcp: qa && qa.vcp, chase: qa ? qa.chase.on : false, small: qa && (qa.small || qa.ceilRun >= 2),
           stages: cat === 'diplong' ? longDipStages(p, ld) : cat === 'dip' ? dipStages(p) : stagePlan(pl, qa, s, q.quad, ctx.mreg, s.s), spk: spikeShort(qa && qa.spike) };
       } catch { return null; }
     });
@@ -1592,7 +1592,7 @@ async function classify() {
     const note = (mr == null ? '' : mr <= 1 ? `VN-Index đang ở trạng thái ${TA.REG[mr]}: nếu mua chỉ nên mua thăm dò từng phần, tỷ trọng nhỏ, luôn đặt cắt lỗ.` : mr === 2 ? 'VN-Index đang đi ngang: ưu tiên mã mạnh hơn thị trường, giữ tỷ trọng vừa phải.' : `VN-Index đang ở trạng thái ${TA.REG[mr]}: bối cảnh thuận lợi cho mua theo xu hướng.`) + dnote;
     // "Sắp vượt đỉnh": mã đủ thanh khoản (≥ 20 tỷ), xu hướng tăng, giá còn cách điểm vượt đỉnh 0–3% → chuẩn bị TRƯỚC khi giá chạy
     // Chỉ lấy mã có nền chặt hoặc VCP: kiểm chứng 150 mã cho thấy chỉ "sát đỉnh" thôi không có lợi thế (≈ mua ngẫu nhiên)
-    const pre = ok.filter(r => r.brk && !r.small && r.cat !== 'avoid' && r.cat !== 'dip' && (r.liq || 0) >= 20e9 && r.brk.dist > 0 && r.brk.dist <= 3 && /Tăng/.test(r.trend || '') && (r.tight || r.vcp))
+    const pre = ok.filter(r => r.brk && !r.small && r.cat !== 'avoid' && r.cat !== 'dip' && (r.liq || 0) >= 20e9 && r.brk.dist > 0 && r.brk.dist <= 3 && /Tăng/.test(r.trend || '') && (r.tight || r.vcp) && !r.dist)   // không lấy mã đang có dấu hiệu xả (09/12: VC3 vừa ở Sắp vượt đỉnh vừa ở danh sách Xả)
       .sort((x, y) => ((y.vcp ? 1 : 0) + (y.tight ? 1 : 0) - (x.vcp ? 1 : 0) - (x.tight ? 1 : 0)) || (x.brk.dist - y.brk.dist)).slice(0, 12)
       .map(r => ({ s: r.s, sec: r.sec, last: r.last, pct: r.pct, sscore: r.sscore, vcp: r.vcp, tight: r.tight, cat: r.cat, entry: r.brk.entry, stop: r.brk.stop, t1: r.brk.t1, vol: r.brk.vol, dist: r.brk.dist, mac: r.mac }));
     return { t: Date.now(), scanned, market: mr == null ? null : TA.REG[mr], marketIdx: mr, mdist: ctx.mdist, note, groups, pre };
@@ -2193,7 +2193,11 @@ function journalSnap(cls, m) {
   if (J.length && J[J.length - 1].d === day) return;
   const pick = [];
   for (const g of cls.groups) if (g.k === 'buy' || g.k === 'dip' || g.k === 'diplong') for (const r of g.rows.slice(0, 15)) pick.push({ d: day, s: r.s, k: g.k, m: r.stages ? r.stages.mode : '', p: r.last, sc: r.sscore });
+  for (const r of (cls.pre || []).slice(0, 12)) pick.push({ d: day, s: r.s, k: 'pre', p: r.last, sc: r.sscore });   // bảng Sắp vượt đỉnh
   if (!pick.length) pick.push({ d: day, s: '-', k: 'none', p: 0 });    // đánh dấu ngày đã ghi
+  // ghi thêm danh sách Gom / Xả để chấm kết quả thật (09/12)
+  accDist().then(a => { const add = []; for (const r of a.gom || []) add.push({ d: day, s: r.s, k: 'gom', p: r.last }); for (const r of a.xa || []) add.push({ d: day, s: r.s, k: 'xa', p: r.last });
+    if (add.length && ACC.data.journal) { ACC.data.journal.push(...add); accSave(); } }).catch(() => {});
   J.push(...pick); if (J.length > 6000) J.splice(0, J.length - 6000);
   accSave(); log(`Nhật ký: ghi ${pick.length} khuyến nghị ngày ${day}`);
   macroNews().then(moodSnap).catch(() => {});
