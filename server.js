@@ -1183,6 +1183,24 @@ async function accumStudy(top = 150) {
   });
 }
 
+/* ---------- Nghiên cứu: VN-Index sau các phiên giảm/tăng mạnh (để đặt ngưỡng cảnh báo thị trường chung) ---------- */
+async function mktMoveStudy() {
+  return cached('mktmove', 12 * 3600e3, async () => {
+    const ib = (await history('VNINDEX', '1D', 2400)).bars, C = ib.map(x => x.c), V = ib.map(x => x.v);
+    const B = {}, put = (k, i) => { const g = B[k] = B[k] || { d1: [], d5: [], d10: [], dd10: [] }; if (i + 1 < C.length) g.d1.push((C[i + 1] / C[i] - 1) * 100); if (i + 5 < C.length) g.d5.push((C[i + 5] / C[i] - 1) * 100); if (i + 10 < C.length) { g.d10.push((C[i + 10] / C[i] - 1) * 100); let mn = 1e9; for (let k = i + 1; k <= i + 10; k++) mn = Math.min(mn, ib[k].l); g.dd10.push((mn / C[i] - 1) * 100); } };
+    for (let i = 21; i < C.length - 1; i++) {
+      const pct = (C[i] / C[i - 1] - 1) * 100, v20 = V.slice(i - 20, i).reduce((a, x) => a + x, 0) / 20, hv = V[i] >= v20 * 1.3;
+      put('all', i);
+      if (pct <= -1) put('down1', i); if (pct <= -1.5) put('down1.5', i); if (pct <= -2.5) put('down2.5', i); if (pct <= -1.5 && hv) put('down1.5_vol', i);
+      if (pct >= 1) put('up1', i); if (pct >= 1.5) put('up1.5', i); if (pct >= 2.5) put('up2.5', i); if (pct >= 1.5 && hv) put('up1.5_vol', i);
+      const p2 = (C[i] / C[i - 2] - 1) * 100; if (p2 <= -3) put('down2days3', i);
+    }
+    const sm = L => L.length >= 10 ? { n: L.length, avg: +(L.reduce((a, x) => a + x, 0) / L.length).toFixed(2), win: Math.round(L.filter(x => x > 0).length / L.length * 100), p10: +[...L].sort((a, z) => a - z)[Math.floor(L.length * 0.1)].toFixed(1) } : (L.length ? { n: L.length } : null);
+    return { t: Date.now(), bars: C.length, from: dayKey(ib[0].t), groups: Object.fromEntries(Object.entries(B).map(([k, g]) => [k, { d1: sm(g.d1), d5: sm(g.d5), d10: sm(g.d10), dd10: sm(g.dd10) }])),
+      note: 'Phiên VN-Index đóng cửa giảm/tăng mạnh → lợi nhuận VN-Index 1/5/10 phiên sau; dd10 = mức giảm sâu nhất trong 10 phiên sau (từ giá đóng cửa phiên đó). _vol = khối lượng ≥ 1,3× TB 20 phiên.' };
+  });
+}
+
 /* ---------- Nghiên cứu: quy tắc "Vùng mua" (pull zone) web đang dùng có lợi thế không — chạy đúng TA.plan trên dữ liệu quá khứ ---------- */
 async function pullStudy(top = 120) {
   return cached('pullstudy:' + top, 12 * 3600e3, async () => {
@@ -2338,6 +2356,7 @@ async function handle(req, res) {
     if (p === '/api/research/mood') return json(res, await moodStudy());
     if (p === '/api/accdist') return json(res, await accDist());
     if (p === '/api/research/accum') return json(res, await accumStudy(Math.max(20, Math.min(400, +u.searchParams.get('top') || 150))));
+    if (p === '/api/research/mktmove') return json(res, await mktMoveStudy());
     if (p === '/api/research/pull') return json(res, await pullStudy(Math.max(20, Math.min(300, +u.searchParams.get('top') || 120))));
     if (p === '/api/research/radar') return json(res, await radarStudy());
     if (p === '/api/research/entry') return json(res, await entryStudy(Math.max(20, Math.min(400, +u.searchParams.get('top') || 200))));
