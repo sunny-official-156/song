@@ -253,6 +253,7 @@ function alignToBoard(bars, s) {
   return bars.map(b => ({ ...b, o: b.o * k, h: b.h * k, l: b.l * k, c: b.c * k, v: b.v / k, adj: k }));
 }
 // Bảng điện đang là phiên HÔM NAY (kể cả lúc nghỉ trưa / sau giờ): ngày thường, đã qua 9:00, và giá tham chiếu = giá đóng cửa phiên trước trong lịch sử
+const R3N = { flow: 0, flowSec: 0 };   // đếm chẩn đoán cho thẻ Dòng tiền + ngành
 function boardIsToday(s, lb) {
   const d = new Date(Date.now() + 7 * 3600e3).getUTCDay(); if (d === 0 || d === 6 || vnMin() < 540) return false;
   return s.ref > 0 && lb && lb.c > 0 && Math.abs(s.ref / lb.c - 1) <= 0.005;
@@ -1706,7 +1707,8 @@ async function classify() {
           pull: pl.pull && { lo: pl.pull.lo, hi: pl.pull.hi, stop: pl.pull.stop, t1: pl.pull.t1, rr: pl.pull.rr }, brk: pl.brk && { entry: pl.brk.entry, stop: pl.brk.stop, t1: pl.brk.t1, vol: Math.round(pl.brk.vol || 0), dist: +((pl.brk.entry / pl.price - 1) * 100).toFixed(2) }, vcp: !!(qa && qa.vcp), tight,
           // Tổ hợp đa yếu tố (nghiên cứu 16/12, 200 mã): dòng tiền vào đột biến + ngành đang/mới chạy + mạnh hơn VN-Index + xu hướng tăng
           run3: (() => { const sr = q.rs5 != null && q.rs5 >= 2, st2 = q.rs5 != null && q.rs20 != null && q.rs20 < 0 && q.rs5 >= 1, rng = s.high - s.low, pos = rng > 0 ? (s.last - s.low) / rng : 0.5;
-            const vr = inSession() ? TA.paceOf(s.val, LIQ.get(s.s) || 0, vnMin()) : a.volRatio;   // trong phiên: quy khối lượng ra cả ngày
+            const mm = vnMin(), vr = boardIsToday(s, bars[bars.length - 2]) && mm >= 540 && mm < 890 ? TA.paceOf(s.val, LIQ.get(s.s) || 0, mm) : a.volRatio;   // trong phiên & nghỉ trưa: quy khối lượng ra cả ngày
+            if (vr >= 2 && s.pct > 0) R3N.flow++; if (vr >= 2 && s.pct > 0 && (sr || st2)) R3N.flowSec++;
             const flow = vr != null && vr >= 2 && s.pct > 0 && pos >= 0.7;
             if (flow && (sr || st2) && rs20 > 0 && pl.trend === 'up') return { k: 'flow', sec: sr ? 'đang chạy' : 'mới mạnh lên', vr: +vr.toFixed(1), mkt: ctx.mreg != null && ctx.mreg >= 2 };
             if (qa && qa.acc.strong && st2) return { k: 'gom', sec: 'mới mạnh lên', mkt: ctx.mreg != null && ctx.mreg >= 2 };
@@ -1725,9 +1727,10 @@ async function classify() {
     const pre = ok.filter(r => r.brk && !r.small && r.cat !== 'avoid' && r.cat !== 'dip' && (r.liq || 0) >= 20e9 && r.brk.dist > 0 && r.brk.dist <= 3 && /Tăng/.test(r.trend || '') && (r.tight || r.vcp) && !r.dist)   // không lấy mã đang có dấu hiệu xả (09/12: VC3 vừa ở Sắp vượt đỉnh vừa ở danh sách Xả)
       .sort((x, y) => ((y.vcp ? 1 : 0) + (y.tight ? 1 : 0) - (x.vcp ? 1 : 0) - (x.tight ? 1 : 0)) || (x.brk.dist - y.brk.dist)).slice(0, 12)
       .map(r => ({ s: r.s, sec: r.sec, last: r.last, pct: r.pct, sscore: r.sscore, vcp: r.vcp, tight: r.tight, cat: r.cat, entry: r.brk.entry, stop: r.brk.stop, t1: r.brk.t1, vol: r.brk.vol, dist: r.brk.dist, mac: r.mac }));
+    const r3n = { ...R3N }; R3N.flow = 0; R3N.flowSec = 0;
     const run3 = ok.filter(r => r.run3 && !r.small && (r.liq || 0) >= 10e9 && !r.dist).sort((x, y) => (y.run3.k === 'gom') - (x.run3.k === 'gom') || y.sscore - x.sscore).slice(0, 12)
       .map(r => ({ s: r.s, sec: r.sec, last: r.last, pct: r.pct, sscore: r.sscore, cat: r.cat, ...r.run3, stop: r.brk ? r.brk.stop : null }));
-    return { t: Date.now(), scanned, market: mr == null ? null : TA.REG[mr], marketIdx: mr, mdist: ctx.mdist, note, groups, pre, run3 };
+    return { t: Date.now(), scanned, market: mr == null ? null : TA.REG[mr], marketIdx: mr, mdist: ctx.mdist, note, groups, pre, run3, r3n };
   });
 }
 
