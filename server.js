@@ -1211,6 +1211,78 @@ async function accumStudy(top = 150) {
   });
 }
 
+/* ---------- Nghiên cứu ĐA YẾU TỐ (16/12, chị yêu cầu): tổ hợp nào báo trước mã chạy ≥ 2,5–3 phiên?
+   Yếu tố: dòng tiền vào đột biến, gom âm thầm, khối lượng chặn đà giảm, ngành đang chạy / mới chuyển mạnh, độ rộng ngành, RS, xu hướng, sát đỉnh, nền chặt, thị trường.
+   Mua giá đóng cửa ngày t; r2 = bán đóng cửa t+2 (sớm nhất theo T+2), r3 = đóng cửa t+3; run = r3 ≥ 5%. ---------- */
+async function run3Study(top = 200) {
+  return cached('run3:' + top, 12 * 3600e3, async () => {
+    const b = await getBoard(), sm = await sectorMap(), ib = (await history('VNINDEX', '1D', 1600)).bars;
+    const ic = new Map(ib.map((x, i) => [dayKey(x.t), i])), IC = ib.map(x => x.c);
+    const iUp = ib.map((x, i) => i >= 50 && IC[i] > IC.slice(i - 49, i + 1).reduce((a, y) => a + y, 0) / 50);
+    const list = b.stocks.filter(s => /^[A-Z0-9]{3}$/.test(s.s)).sort((x, y) => rankVal(y) - rankVal(x)).slice(0, top);
+    const D = new Map();
+    await pool(list, 6, async s => { try { const bars = (await history(s.s, '1D', 1500)).bars; if (bars.length > 120) D.set(s.s, bars); } catch {} });
+    // chuỗi ngành: lợi nhuận ngày trung bình các mã cùng ngành (theo ngày VN-Index), độ rộng = % mã trên MA20
+    const secOf = sym => sm.bySym[sym], NI = ib.length, SR = {}, SB = {};
+    for (const [sym, bars] of D) {
+      const k = secOf(sym); if (k == null) continue;
+      const R = SR[k] = SR[k] || Array.from({ length: NI }, () => [0, 0]), B = SB[k] = SB[k] || Array.from({ length: NI }, () => [0, 0]);
+      let s20 = 0; for (let i = 0; i < bars.length; i++) {
+        s20 += bars[i].c; if (i >= 20) s20 -= bars[i - 20].c;
+        const j = ic.get(dayKey(bars[i].t)); if (j == null || i === 0) continue;
+        R[j][0] += bars[i].c / bars[i - 1].c - 1; R[j][1]++;
+        if (i >= 19) { B[j][0] += bars[i].c > s20 / 20 ? 1 : 0; B[j][1]++; }
+      }
+    }
+    const secCum = {}; for (const k in SR) { const c = [1]; for (let j = 1; j < NI; j++) c.push(c[j - 1] * (1 + (SR[k][j][1] >= 3 ? SR[k][j][0] / SR[k][j][1] : 0))); secCum[k] = c; }
+    const G = {}, put = (k, r2, r3, mx) => { const g = G[k] = G[k] || { r2: [], r3: [], run: 0, n: 0, hit: 0 }; g.n++; g.r2.push(r2); g.r3.push(r3); if (r3 >= 5) g.run++; if (mx >= 5) g.hit++; };
+    for (const [sym, bars] of D) {
+      const k = secOf(sym), L = bars.length, C = bars.map(x => x.c), V = bars.map(x => x.v);
+      const pc = [0]; for (let i = 0; i < L; i++) pc.push(pc[i] + C[i]); const ma = (n, i) => (pc[i + 1] - pc[i - n + 1]) / n;
+      const last = {};
+      for (let i = 60; i < L - 3; i++) {
+        const val20 = bars.slice(i - 19, i + 1).reduce((a, x) => a + x.c * x.v * 1000, 0) / 20; if (val20 < 10e9) continue;
+        const j = ic.get(dayKey(bars[i].t)); if (j == null || j < 20) continue;
+        const p = C[i], pct = (p / C[i - 1] - 1) * 100, a20 = V.slice(i - 20, i).reduce((a, x) => a + x, 0) / 20, rng = bars[i].h - bars[i].l, pos = rng > 0 ? (p - bars[i].l) / rng : 0.5;
+        const f = {};
+        f.flow = V[i] >= a20 * 2 && pct > 0 && pos >= 0.7;                                   // dòng tiền vào đột biến, đóng cửa gần đỉnh phiên
+        f.quiet = V[i] >= a20 * 2 && Math.abs(pct) < 2 && pos >= 0.5;                       // khối lượng lớn mà giá đứng yên (gom âm thầm)
+        let sv = false; for (let q = Math.max(21, i - 9); q <= i; q++) { const a = V.slice(q - 20, q).reduce((x, y) => x + y, 0) / 20; let lo = 1e9; for (let z = q - 20; z < q; z++) lo = Math.min(lo, bars[z].l); const r = bars[q].h - bars[q].l; if (V[q] >= a * 2 && bars[q].l <= lo && r > 0 && (C[q] - bars[q].l) / r >= 0.5) { sv = true; break; } }
+        f.stopvol = sv;                                                                      // khối lượng chặn đà giảm trong 10 phiên
+        const sc = k != null && secCum[k];
+        const s5 = sc ? (sc[j] / sc[j - 5] - 1) * 100 - (IC[j] / IC[j - 5] - 1) * 100 : null, s20 = sc ? (sc[j] / sc[j - 20] - 1) * 100 - (IC[j] / IC[j - 20] - 1) * 100 : null;
+        f.secRun = s5 != null && s5 >= 2;                                                     // ngành ĐANG chạy: 5 phiên mạnh hơn VN-Index ≥ 2 điểm %
+        f.secTurn = s5 != null && s20 != null && s20 < 0 && s5 >= 1;                          // ngành SẮP/MỚI chạy: 20 phiên còn yếu nhưng 5 phiên đã mạnh lên
+        const br = k != null && SB[k] && SB[k][j][1] >= 4 ? SB[k][j][0] / SB[k][j][1] : null; f.secBroad = br != null && br >= 0.6;
+        f.rs = (p / C[i - 20] - 1) * 100 - (IC[j] / IC[j - 20] - 1) * 100 > 0;
+        f.up = p > ma(20, i) && ma(20, i) > ma(50, i);
+        let h60 = -1e9; for (let z = i - 60; z < i; z++) h60 = Math.max(h60, bars[z].h); f.near = p >= h60 * 0.97;
+        let h10 = -1e9, l10 = 1e9; for (let z = i - 9; z <= i; z++) { h10 = Math.max(h10, bars[z].h); l10 = Math.min(l10, bars[z].l); } f.tight = (h10 / l10 - 1) * 100 < 6;
+        f.mkt = !!iUp[j]; f.big = val20 >= 50e9;
+        const r2 = (C[i + 2] / p - 1) * 100, r3 = (C[i + 3] / p - 1) * 100; let mx = -1e9; for (let z = i + 1; z <= i + 3; z++) mx = Math.max(mx, (bars[z].h / p - 1) * 100);
+        const add = key => { if (last[key] != null && i - last[key] < 3) return; last[key] = i; put(key, r2, r3, mx); };
+        add('base');
+        for (const x of Object.keys(f)) if (f[x]) add(x);
+        const combos = {
+          flow_secRun: f.flow && f.secRun, flow_secTurn: f.flow && f.secTurn, flow_secBroad: f.flow && f.secBroad,
+          flow_rs_up: f.flow && f.rs && f.up, flow_secRun_rs: f.flow && f.secRun && f.rs, flow_secRun_mkt: f.flow && f.secRun && f.mkt,
+          flow_near_tight: f.flow && f.near && f.tight, flow_up_near: f.flow && f.up && f.near,
+          quiet_secTurn: f.quiet && f.secTurn, quiet_up: f.quiet && f.up, stopvol_secTurn: f.stopvol && f.secTurn, stopvol_flow: f.stopvol && f.flow,
+          all_flow_sec_rs_up_mkt: f.flow && (f.secRun || f.secTurn) && f.rs && f.up && f.mkt,
+          all_flow_secRun_rs_up_big: f.flow && f.secRun && f.rs && f.up && f.big,
+          secRun_rs_up_near: f.secRun && f.rs && f.up && f.near, secTurn_up: f.secTurn && f.up,
+        };
+        for (const [x, v] of Object.entries(combos)) if (v) add(x);
+      }
+    }
+    const base = G.base, rate = g => g.run / g.n;
+    const sm2 = L => ({ avg: +(L.reduce((a, x) => a + x, 0) / L.length).toFixed(2), win: Math.round(L.filter(x => x > 0).length / L.length * 100), p10: +[...L].sort((a, z) => a - z)[Math.floor(L.length * 0.1)].toFixed(1) });
+    const out = {}; for (const [x, g] of Object.entries(G)) { if (g.n < 30) { out[x] = { n: g.n }; continue; }
+      out[x] = { n: g.n, runPct: +(rate(g) * 100).toFixed(1), lift: +(rate(g) / rate(base)).toFixed(2), hitPct: Math.round(g.hit / g.n * 100), r2: sm2(g.r2), r3: sm2(g.r3) }; }
+    return { t: Date.now(), stocks: D.size, note: 'Mua đóng cửa t. r2 = bán đóng cửa t+2 (sớm nhất được bán theo T+2), r3 = đóng cửa t+3. runPct = % lần tăng ≥5% sau 3 phiên; hitPct = % lần giá cao nhất trong 3 phiên chạm ≥ +5%; lift = runPct so với mặt bằng. Chỉ mã ≥10 tỷ/phiên; cùng một dấu hiệu trên một mã cách nhau ≥3 phiên.', groups: Object.fromEntries(Object.entries(out).sort((a, z) => (z[1].lift || 0) - (a[1].lift || 0))) };
+  });
+}
+
 /* ---------- Nghiên cứu: bộ điều kiện "Đủ điều kiện mua" có quá chặt không? Bỏ từng điều kiện xem kết quả thay đổi thế nào (09/12) ---------- */
 async function buyRuleStudy(top = 150) {
   return cached('buyrule:' + top, 12 * 3600e3, async () => {
@@ -2505,6 +2577,7 @@ async function handle(req, res) {
     if (p === '/api/research/mood') return json(res, await moodStudy());
     if (p === '/api/accdist') return json(res, await accDist());
     if (p === '/api/research/accum') return json(res, await accumStudy(Math.max(20, Math.min(400, +u.searchParams.get('top') || 150))));
+    if (p === '/api/research/run3') return json(res, await run3Study(Math.max(20, Math.min(300, +u.searchParams.get('top') || 200))));
     if (p === '/api/research/buyrule') return json(res, await buyRuleStudy(Math.max(20, Math.min(300, +u.searchParams.get('top') || 150))));
     if (p === '/api/research/mktmove') return json(res, await mktMoveStudy());
     if (p === '/api/research/pull') return json(res, await pullStudy(Math.max(20, Math.min(300, +u.searchParams.get('top') || 120))));

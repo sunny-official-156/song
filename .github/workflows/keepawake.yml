@@ -1,0 +1,14 @@
+# Giữ web Sóng thức trong giờ giao dịch (gói miễn phí của Render ngủ sau 15 phút không có truy cập).
+# Chạy mỗi 10 phút, thứ 2–6, 8:00–15:59 giờ Việt Nam (01:00–08:59 UTC) để radar, thông báo đẩy và nhật ký luôn hoạt động.
+name: Giữ web thức trong giờ giao dịch
+on:
+  schedule:
+    - cron: '*/10 1-8 * * 1-5'
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Gọi web
+        run: curl -fsS --max-time 120 https://nhip-song.onrender.com/api/health || true
