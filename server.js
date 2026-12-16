@@ -2252,9 +2252,14 @@ function infoTick(b, cls, m) {
   const CAT = { buy: 'Đủ điều kiện mua', wait: 'Chờ điểm mua', watch: 'Chỉ theo dõi', avoid: 'Chưa nên mua', dip: 'Bắt đáy ngắn', diplong: 'Tích luỹ dài hạn' };
   for (const s of [...b.stocks].sort((x, y) => (LIQ.get(y.s) || 0) - (LIQ.get(x.s) || 0))) {   // ưu tiên mã thanh khoản lớn
     if (!(s.last > 0)) continue;
-    const liq = LIQ.get(s.s) || 0, r = rows.get(s.s), verdict = r ? `Web chấm: ${CAT[r.cat] || r.cat}${r.small ? ', mã nhỏ' : ''}.` : 'Web chưa chấm mã này.', sec = r && r.sec ? ` (${r.sec})` : '';
+    const liq = LIQ.get(s.s) || 0, r = rows.get(s.s), verdict = r ? `Web chấm: ${CAT[r.cat] || r.cat}${r.small ? ', mã nhỏ' : ''}.` : 'Web chưa chấm mã này.', secN = (r && r.sec) || (lastBoard && lastBoard.secNames && lastBoard.secNames[s.sec]) || '', sec = secN ? ` (${secN})` : '';
     if (s.ceil > 0 && s.last >= s.ceil * 0.999 && liq >= 10e9 && INFO.n.ceil < 5) {
-      let run = 1; for (const d of days) { if (J.some(x => x.d === d && x.k === 'ceil' && x.s === s.s)) run++; else break; }
+      let run = 1;
+      const H = cache.get(`h:${s.s}:1D:420`), lim = s.ex === 'HNX' ? 0.10 : s.ex === 'UPCOM' ? 0.15 : 0.07;
+      if (H && H.v && H.v.bars && H.v.bars.length > 6) {                                 // đếm số phiên trần liên tiếp trước hôm nay từ dữ liệu giá
+        const bb = H.v.bars.filter(x => dayKey(x.t) < day);
+        for (let k = bb.length - 1; k > 0 && run < 30; k--) { if (bb[k].c / bb[k - 1].c - 1 >= lim * 0.92) run++; else break; }
+      } else for (const d of days) { if (J.some(x => x.d === d && x.k === 'ceil' && x.s === s.s)) run++; else break; }
       if (radarAdd({ s: s.s, k: 'iceil', tone: 'up', px: s.last, info: 1, nopush: true, title: `📊 TĂNG TRẦN · ${s.s}${sec}: trần phiên thứ ${run}`,
         body: `${s.s} đang ở giá trần ${(+s.last).toFixed(2)} (+${(+s.pct).toFixed(1)}%). ${verdict} Số liệu 5 năm: mua giá mở cửa phiên sau trần đầu tiên, 3 phiên sau TB −0,9%, 39% có lãi; khoảng 1/10 mã chạy tiếp nhiều phiên trần. Đây là thông tin để chị biết, không phải khuyến nghị mua.` })) { INFO.n.ceil++; infoPush(s.s, 'iceil'); }
     }
