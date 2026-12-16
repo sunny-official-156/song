@@ -2234,6 +2234,15 @@ function mktRegimeTick(mr, m) {
     body: up ? `VN-Index cuối phiên chuyển từ "${R[prev]}" sang "${R[mr]}". Việc nên làm: bắt đầu xem lại tab Gợi ý và bảng "Sắp vượt đỉnh"; có thể mua dần mã có điểm mua, tăng tỷ trọng từng bước, không dồn hết một lần.`
       : `VN-Index cuối phiên chuyển từ "${R[prev]}" sang "${R[mr]}". Việc nên làm: rà danh mục, mã yếu hoặc sát điểm dừng thì hạ tỷ trọng; hạn chế mua mới, giữ nhiều tiền mặt hơn. Mã còn khoẻ, chưa thủng điểm dừng thì chưa cần bán.` });
 }
+// Báo mã MỚI vào tổ hợp "Gom + ngành mới mạnh lên" (tổ hợp tốt nhất tìm được 16/12: 10 phiên TB +3,1%, 64% có lãi, mẫu 182) — 1 lần/ngày lúc 14:40
+function gomAlertTick(cls, m) {
+  if (m < 880 || !ACC.data) return;
+  const day = vnDay(Date.now()), J = ACC.data.journal || [];
+  const prevDay = [...new Set(J.filter(x => x.d < day).map(x => x.d))].pop(), prev = new Set(J.filter(x => x.d === prevDay && x.k === 'r3gom').map(x => x.s));
+  for (const r of (cls.run3 || []).filter(x => x.k === 'gom' && !prev.has(x.s)).slice(0, 3))
+    radarAdd({ s: r.s, k: 'gom', tone: 'up', px: r.last, title: `🔥 GOM + NGÀNH MỚI MẠNH LÊN · ${r.s}`,
+      body: `${r.s} (${r.sec || 'ngành'}) giá ${(+r.last).toFixed(2)}: có khối lượng chặn đà giảm trong 10 phiên và ngành vừa chuyển mạnh lên. Lịch sử 5 năm (182 lần): giữ khoảng 2 tuần TB +3,1%, 64% có lãi; ngắn 2–3 phiên thì gần như hoà. Hợp mua chia lần, giữ ~2 tuần, cắt lỗ${r.stop ? ' ' + (+r.stop).toFixed(2) : ' khoảng −5%'}.${r.mkt ? '' : ' Thị trường chung đang yếu: chỉ đánh nhỏ.'} Mẫu còn nhỏ, đang theo dõi thêm.` });
+}
 let MKT_STUDY = {};   // câu số liệu lịch sử đính kèm thông báo, nạp từ mktMoveStudy
 async function mktStudyLoad() { try { const r = await mktMoveStudy(), g = r.groups, T = (k, w) => { const x = g[k]; return x && x.d10 && x.d10.n >= 10 ? `Lịch sử ${x.d10.n} lần VN-Index ${w}: 10 phiên sau TB ${x.d10.avg > 0 ? '+' : ''}${x.d10.avg.toFixed(1).replace('.', ',')}%, ${x.d10.win}% số lần tăng${x.dd10 && x.dd10.avg != null ? `, có lúc giảm sâu thêm TB ${x.dd10.avg.toFixed(1).replace('.', ',')}%` : ''}. ` : ''; };
   MKT_STUDY = { dn1: T('down1.5', 'giảm ≥ 1,5%'), dn2: T('down2.5', 'giảm ≥ 2,5%'), up1: T('up1.5', 'tăng ≥ 1,5%'), up2: T('up2.5', 'tăng ≥ 2,5%') }; } catch {} }
@@ -2291,6 +2300,7 @@ function radarTick(b) {
   for (const g of cls.groups) for (const r of g.rows) rows.set(r.s, r);
   journalSnap(cls, m);
   try { mktRegimeTick(cls.marketIdx, m); } catch {}
+  try { gomAlertTick(cls, m); } catch {}
   if (m >= 880) fhistSnap(b);
   const weak = cls.marketIdx != null && cls.marketIdx <= 1 ? ' Thị trường đang yếu: chỉ mua thăm dò, tỷ trọng nhỏ, luôn đặt cắt lỗ.' : '';
   const f = x => (+x).toFixed(2);
@@ -2377,6 +2387,9 @@ function journalSnap(cls, m) {
   const pick = [];
   for (const g of cls.groups) if (g.k === 'buy' || g.k === 'dip' || g.k === 'diplong') for (const r of g.rows.slice(0, 15)) pick.push({ d: day, s: r.s, k: g.k, m: r.stages ? r.stages.mode : '', p: r.last, sc: r.sscore });
   for (const r of (cls.pre || []).slice(0, 12)) pick.push({ d: day, s: r.s, k: 'pre', p: r.last, sc: r.sscore });   // bảng Sắp vượt đỉnh
+  for (const r of (cls.run3 || []).slice(0, 12)) pick.push({ d: day, s: r.s, k: r.k === 'gom' ? 'r3gom' : 'r3flow', p: r.last, sc: r.sscore });   // bảng Dòng tiền + ngành
+  // phiên tăng trần (HOSE, ≥5 tỷ/phiên): để kiểm chứng trên dữ liệu thật kết luận "đuổi theo mã tăng trần thì lỗ" (16/12)
+  if (lastBoard) for (const x of lastBoard.stocks) if (x.ex === 'HOSE' && x.ceil > 0 && x.last >= x.ceil * 0.999 && (LIQ.get(x.s) || 0) >= 5e9) pick.push({ d: day, s: x.s, k: 'ceil', p: x.last });
   if (!pick.length) pick.push({ d: day, s: '-', k: 'none', p: 0 });    // đánh dấu ngày đã ghi
   // ghi thêm danh sách Gom / Xả để chấm kết quả thật (09/12)
   accDist().then(a => { const add = []; for (const r of a.gom || []) add.push({ d: day, s: r.s, k: 'gom', p: r.last }); for (const r of a.xa || []) add.push({ d: day, s: r.s, k: 'xa', p: r.last });
@@ -2710,4 +2723,4 @@ if (require.main === module) {
     }).catch(e => log('⚠ Chưa tải được bảng giá:', e.message));
   });
 }
-module.exports = { handle, _mkt: { mktTick: (b) => mktTick(b), mktNewsTick: () => mktNewsTick(), mktRegimeTick: (a, b) => mktRegimeTick(a, b), MKT }, tradePlan, prevStopOf, _setBoard: b => { lastBoard = b; }, normVPS, mergeLive, analyze: TA.analyze, _cache: cache, _acc: ACC, _macro: { macroGroups, macroFor, imgOf }, _radarAdd: radarAdd, _radar: { radarTick, RADAR, RING, LIQ } };
+module.exports = { handle, _mkt: { mktTick: (b) => mktTick(b), mktNewsTick: () => mktNewsTick(), mktRegimeTick: (a, b) => mktRegimeTick(a, b), gomAlertTick: (a, b) => gomAlertTick(a, b), MKT }, tradePlan, prevStopOf, _setBoard: b => { lastBoard = b; }, normVPS, mergeLive, analyze: TA.analyze, _cache: cache, _acc: ACC, _macro: { macroGroups, macroFor, imgOf }, _radarAdd: radarAdd, _radar: { radarTick, RADAR, RING, LIQ } };

@@ -1889,7 +1889,7 @@ function loadFlow() {
 }
 ['#gomList', '#xaList'].forEach(id => $(id).addEventListener('click', e => { const m = e.target.closest('[data-more]'); if (m) { FLOW_MORE[m.dataset.more] = 1; return FLOW && (renderFlowList('#gomList', FLOW.gom, 'gom'), renderFlowList('#xaList', FLOW.xa, 'xa')); } const c = e.target.closest('[data-s]'); if (c) openDetail(c.dataset.s); }));
 // Nhật ký khuyến nghị: web tự ghi các mã được khuyến nghị lúc 14:40 mỗi ngày và chấm kết quả về sau
-const JN_LABEL = { buy: 'Đủ điều kiện mua', buy_hot: 'Mua phiên bứt phá (mã lớn)', dip: 'Bắt đáy có kỷ luật', diplong: 'Bắt đáy tích luỹ dài hạn', pre: 'Sắp vượt đỉnh', gom: 'Dấu hiệu gom', xa: 'Dấu hiệu xả (giá nên giảm)' }, JN_H = [['w1', '1 tuần'], ['w2', '2 tuần'], ['m1', '1 tháng'], ['m3', '3 tháng'], ['m6', '6 tháng']];
+const JN_LABEL = { buy: 'Đủ điều kiện mua', buy_hot: 'Mua phiên bứt phá (mã lớn)', dip: 'Bắt đáy có kỷ luật', diplong: 'Bắt đáy tích luỹ dài hạn', pre: 'Sắp vượt đỉnh', gom: 'Dấu hiệu gom', xa: 'Dấu hiệu xả (giá nên giảm)', r3gom: 'Gom + ngành mới mạnh lên', r3flow: 'Dòng tiền + ngành', ceil: 'Mã tăng trần (đuổi theo)' }, JN_H = [['w1', '1 tuần'], ['w2', '2 tuần'], ['m1', '1 tháng'], ['m3', '3 tháng'], ['m6', '6 tháng']];
 function loadJournal() {
   fetch('/api/journal').then(r => r.json()).then(j => {
     $('#jnMsg').textContent = j.since ? `· ghi từ ${j.since.split('-').reverse().join('/')} · ${j.entries} lượt` : '';
@@ -2156,7 +2156,7 @@ function notiAdd(title, body, s) {
   store.set('notiLog', a.filter(x => now - x.t < 30 * 864e5).slice(0, 200));
   if (S.view === 'noti') loadNoti(true); else notiBadge();
 }
-const notiKind = x => /THỊ TRƯỜNG/.test(x.title) ? 'mkt' : /CẢNH BÁO GIÁ/.test(x.title) ? 'price' : /KHUYẾN NGHỊ BÁN|CHỐT LỜI|CẮT LỖ/.test(x.title) ? 'sell' : /KHUYẾN NGHỊ MUA|CÂN NHẮC MUA|CHUẨN BỊ MUA/.test(x.title) ? 'buy' : /CẢNH BÁO|⚠/.test(x.title) ? 'warn' : 'other';
+const notiKind = x => /THỊ TRƯỜNG/.test(x.title) ? 'mkt' : /CẢNH BÁO GIÁ/.test(x.title) ? 'price' : /KHUYẾN NGHỊ BÁN|CHỐT LỜI|CẮT LỖ/.test(x.title) ? 'sell' : /KHUYẾN NGHỊ MUA|CÂN NHẮC MUA|CHUẨN BỊ MUA|GOM \+ NGÀNH/.test(x.title) ? 'buy' : /CẢNH BÁO|⚠/.test(x.title) ? 'warn' : 'other';
 async function notiEndpoint() {
   try { if (!WP.on || !navigator.serviceWorker) return null; const r = await navigator.serviceWorker.ready; const sub = await r.pushManager.getSubscription(); return sub ? sub.endpoint : null; } catch { return null; }
 }
