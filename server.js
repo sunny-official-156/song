@@ -1212,6 +1212,54 @@ async function accumStudy(top = 150) {
   });
 }
 
+/* ---------- Nghiên cứu mẫu "PNJ / KLB / CMG" (16/12): phiên TĂNG TRẦN mở đầu sóng, khối lượng lớn, đóng cửa ở giá trần.
+   Mua thực tế: giá mở cửa phiên hôm sau (t+1) vì không mua được giá trần; bán được từ t+3 (T+2). ---------- */
+async function ceilStudy(top = 250) {
+  return cached('ceil:' + top, 12 * 3600e3, async () => {
+    const b = await getBoard(), sm = await sectorMap(), ib = (await history('VNINDEX', '1D', 1600)).bars;
+    const ic = new Map(ib.map((x, i) => [dayKey(x.t), i])), IC = ib.map(x => x.c);
+    const list = b.stocks.filter(s => /^[A-Z0-9]{3}$/.test(s.s) && s.ex === 'HOSE').sort((x, y) => rankVal(y) - rankVal(x)).slice(0, top);
+    const D = new Map(); await pool(list, 6, async s => { try { const bars = (await history(s.s, '1D', 1500)).bars; if (bars.length > 120) D.set(s.s, bars); } catch {} });
+    // sức mạnh ngành 5 phiên (giống run3Study)
+    const NI = ib.length, SR = {}; for (const [sym, bars] of D) { const k = sm.bySym[sym]; if (k == null) continue; const R = SR[k] = SR[k] || Array.from({ length: NI }, () => [0, 0]);
+      for (let i = 1; i < bars.length; i++) { const j = ic.get(dayKey(bars[i].t)); if (j == null) continue; R[j][0] += bars[i].c / bars[i - 1].c - 1; R[j][1]++; } }
+    const secCum = {}; for (const k in SR) { const c = [1]; for (let j = 1; j < NI; j++) c.push(c[j - 1] * (1 + (SR[k][j][1] >= 3 ? SR[k][j][0] / SR[k][j][1] : 0))); secCum[k] = c; }
+    const G = {}, put = (k, o) => { const g = G[k] = G[k] || { gap: [], r3: [], r5: [], r10: [], tp: [], more: [] }; for (const x in o) if (o[x] != null) g[x].push(o[x]); };
+    for (const [sym, bars] of D) {
+      const L = bars.length, C = bars.map(x => x.c), V = bars.map(x => x.v), k = sm.bySym[sym];
+      let lastCeil = -99;
+      for (let i = 260; i < L - 11; i++) {
+        const pct = (C[i] / C[i - 1] - 1) * 100, isCeil = pct >= 6.5 && pct < 7.5 && C[i] >= bars[i].h * 0.999;
+        if (!isCeil) continue;
+        const first = i - lastCeil > 20; lastCeil = i;
+        const a20 = V.slice(i - 20, i).reduce((a, x) => a + x, 0) / 20, vr = a20 > 0 ? V[i] / a20 : 0;
+        const val20 = bars.slice(i - 19, i + 1).reduce((a, x) => a + x.c * x.v * 1000, 0) / 20; if (val20 < 5e9) continue;
+        let h250 = -1e9; for (let z = i - 250; z < i; z++) h250 = Math.max(h250, bars[z].h); const dd = (C[i - 1] / h250 - 1) * 100;
+        const m20 = C.slice(i - 19, i + 1).reduce((a, x) => a + x, 0) / 20, m50 = C.slice(i - 49, i + 1).reduce((a, x) => a + x, 0) / 50;
+        const j = ic.get(dayKey(bars[i].t)); const sc = k != null && secCum[k], s5 = sc && j >= 5 ? (sc[j] / sc[j - 5] - 1) * 100 - (IC[j] / IC[j - 5] - 1) * 100 : null;
+        const e = bars[i + 1].o, gap = (e / C[i] - 1) * 100;
+        let tp = null; for (let z = i + 3; z <= i + 8; z++) { if (bars[z].o <= e * 0.95) { tp = (bars[z].o / e - 1) * 100; break; } if (bars[z].l <= e * 0.95) { tp = -5; break; } if (bars[z].h >= e * 1.07) { tp = 7; break; } }
+        if (tp == null) tp = (C[i + 8] / e - 1) * 100; tp -= 0.4;
+        let more = 0; for (let z = i + 1; z <= i + 5; z++) { const pz = (C[z] / C[z - 1] - 1) * 100; if (pz >= 6.5) more++; else break; }   // số phiên trần liên tiếp sau đó
+        const o = { gap, r3: (C[i + 3] / e - 1) * 100, r5: (C[i + 5] / e - 1) * 100, r10: (C[i + 10] / e - 1) * 100, tp, more };
+        put('all', o); if (first) put('first', o); else put('repeat', o);
+        if (first && vr >= 2) put('first_vol2', o);
+        if (first && vr >= 3) put('first_vol3', o);
+        if (first && vr >= 2 && dd <= -40) put('first_vol2_crash40 (kiểu PNJ)', o);
+        if (first && vr >= 2 && C[i] > m20 && m20 > m50) put('first_vol2_uptrend (kiểu KLB/CMG)', o);
+        if (first && vr >= 2 && s5 != null && s5 >= 2) put('first_vol2_secRun', o);
+        if (first && vr >= 2 && val20 >= 30e9) put('first_vol2_big', o);
+        if (first && vr >= 2 && val20 < 30e9) put('first_vol2_small', o);
+        if (first && vr >= 2 && gap <= 2) put('first_vol2_gap<=2', o);
+        if (first && vr >= 2 && gap > 3) put('first_vol2_gap>3', o);
+      }
+    }
+    const sm2 = L => L.length >= 20 ? { n: L.length, avg: +(L.reduce((a, x) => a + x, 0) / L.length).toFixed(2), win: Math.round(L.filter(x => x > 0).length / L.length * 100), p10: +[...L].sort((a, z) => a - z)[Math.floor(L.length * 0.1)].toFixed(1) } : (L.length ? { n: L.length } : null);
+    const out = {}; for (const [x, g] of Object.entries(G)) out[x] = { gap: sm2(g.gap), r3: sm2(g.r3), r5: sm2(g.r5), r10: sm2(g.r10), trade: sm2(g.tp), moreCeil: g.more.length ? +(g.more.reduce((a, z) => a + z, 0) / g.more.length).toFixed(2) : null };
+    return { t: Date.now(), stocks: D.size, note: 'Phiên tăng trần HOSE (đóng cửa ở giá trần). first = trần đầu tiên sau ≥20 phiên; vol2/vol3 = KL ≥2×/3× TB 20 phiên; crash40 = trước đó đã giảm ≥40% từ đỉnh 1 năm; uptrend = giá > MA20 > MA50; secRun = ngành 5 phiên mạnh hơn VN-Index ≥2 điểm; big = TB ≥30 tỷ/phiên. Mua giá MỞ CỬA phiên sau (gap = chênh so với giá trần). r3/r5/r10 tính từ giá mua. trade = bán được từ t+3, chốt +7% / cắt −5%, không chạm thì bán đóng cửa t+8, trừ 0,4% phí. moreCeil = số phiên trần liên tiếp tiếp theo (TB).', groups: out };
+  });
+}
+
 /* ---------- Nghiên cứu ĐA YẾU TỐ (16/12, chị yêu cầu): tổ hợp nào báo trước mã chạy ≥ 2,5–3 phiên?
    Yếu tố: dòng tiền vào đột biến, gom âm thầm, khối lượng chặn đà giảm, ngành đang chạy / mới chuyển mạnh, độ rộng ngành, RS, xu hướng, sát đỉnh, nền chặt, thị trường.
    Mua giá đóng cửa ngày t; r2 = bán đóng cửa t+2 (sớm nhất theo T+2), r3 = đóng cửa t+3; run = r3 ≥ 5%. ---------- */
@@ -2593,6 +2641,7 @@ async function handle(req, res) {
     if (p === '/api/research/mood') return json(res, await moodStudy());
     if (p === '/api/accdist') return json(res, await accDist());
     if (p === '/api/research/accum') return json(res, await accumStudy(Math.max(20, Math.min(400, +u.searchParams.get('top') || 150))));
+    if (p === '/api/research/ceil') return json(res, await ceilStudy(Math.max(20, Math.min(400, +u.searchParams.get('top') || 250))));
     if (p === '/api/research/run3') return json(res, await run3Study(Math.max(20, Math.min(300, +u.searchParams.get('top') || 200))));
     if (p === '/api/research/buyrule') return json(res, await buyRuleStudy(Math.max(20, Math.min(300, +u.searchParams.get('top') || 150))));
     if (p === '/api/research/mktmove') return json(res, await mktMoveStudy());
