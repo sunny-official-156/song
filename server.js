@@ -1706,8 +1706,9 @@ async function classify() {
           pull: pl.pull && { lo: pl.pull.lo, hi: pl.pull.hi, stop: pl.pull.stop, t1: pl.pull.t1, rr: pl.pull.rr }, brk: pl.brk && { entry: pl.brk.entry, stop: pl.brk.stop, t1: pl.brk.t1, vol: Math.round(pl.brk.vol || 0), dist: +((pl.brk.entry / pl.price - 1) * 100).toFixed(2) }, vcp: !!(qa && qa.vcp), tight,
           // Tổ hợp đa yếu tố (nghiên cứu 16/12, 200 mã): dòng tiền vào đột biến + ngành đang/mới chạy + mạnh hơn VN-Index + xu hướng tăng
           run3: (() => { const sr = q.rs5 != null && q.rs5 >= 2, st2 = q.rs5 != null && q.rs20 != null && q.rs20 < 0 && q.rs5 >= 1, rng = s.high - s.low, pos = rng > 0 ? (s.last - s.low) / rng : 0.5;
-            const flow = a.volRatio != null && a.volRatio >= 2 && s.pct > 0 && pos >= 0.7;
-            if (flow && (sr || st2) && rs20 > 0 && pl.trend === 'up') return { k: 'flow', sec: sr ? 'đang chạy' : 'mới mạnh lên', vr: +a.volRatio.toFixed(1), mkt: ctx.mreg != null && ctx.mreg >= 2 };
+            const vr = inSession() ? TA.paceOf(s.val, LIQ.get(s.s) || 0, vnMin()) : a.volRatio;   // trong phiên: quy khối lượng ra cả ngày
+            const flow = vr != null && vr >= 2 && s.pct > 0 && pos >= 0.7;
+            if (flow && (sr || st2) && rs20 > 0 && pl.trend === 'up') return { k: 'flow', sec: sr ? 'đang chạy' : 'mới mạnh lên', vr: +vr.toFixed(1), mkt: ctx.mreg != null && ctx.mreg >= 2 };
             if (qa && qa.acc.strong && st2) return { k: 'gom', sec: 'mới mạnh lên', mkt: ctx.mreg != null && ctx.mreg >= 2 };
             return null; })(),
           liq: LIQ.get(s.s) || 0, dist: !!(qa && qa.distStrong), mac: (() => { const m = macroFor(s.s, q.name); return m && m.lines.length ? { sc: m.score, t: m.lines.map(x => (x.e > 0 ? '▲ ' : '▼ ') + x.topic).join(', ') } : null; })(), accOk: !!(qa && qa.acc.strong), tt: qa ? qa.tt.pass + '/' + qa.tt.total : null, flags: qa ? qa.flags.map(f => f.t) : [], vcp: qa && qa.vcp, chase: qa ? qa.chase.on : false, small: qa && (qa.small || qa.ceilRun >= 2),
