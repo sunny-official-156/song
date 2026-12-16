@@ -2243,6 +2243,32 @@ function gomAlertTick(cls, m) {
     radarAdd({ s: r.s, k: 'gom', tone: 'up', px: r.last, title: `🔥 GOM + NGÀNH MỚI MẠNH LÊN · ${r.s}`,
       body: `${r.s} (${r.sec || 'ngành'}) giá ${(+r.last).toFixed(2)}: có khối lượng chặn đà giảm trong 10 phiên và ngành vừa chuyển mạnh lên. Lịch sử 5 năm (182 lần): giữ khoảng 2 tuần TB +3,1%, 64% có lãi; ngắn 2–3 phiên thì gần như hoà. Hợp mua chia lần, giữ ~2 tuần, cắt lỗ${r.stop ? ' ' + (+r.stop).toFixed(2) : ' khoảng −5%'}.${r.mkt ? '' : ' Thị trường chung đang yếu: chỉ đánh nhỏ.'} Mẫu còn nhỏ, đang theo dõi thêm.` });
 }
+// Báo THÔNG TIN (chị yêu cầu 16/12 "cứ báo đi, chị muốn biết"): mã tăng trần & mã có dòng tiền đột biến — không phải khuyến nghị mua
+const INFO = { day: '', n: { ceil: 0, flow: 0 } };
+function infoTick(b, cls, m) {
+  const day = vnDay(Date.now()); if (INFO.day !== day) { INFO.day = day; INFO.n = { ceil: 0, flow: 0 }; }
+  const rows = new Map(); for (const g of (cls && cls.groups) || []) for (const r of g.rows) rows.set(r.s, r);
+  const J = (ACC.data && ACC.data.journal) || [], days = [...new Set(J.filter(x => x.d < day).map(x => x.d))].slice(-5).reverse();
+  const CAT = { buy: 'Đủ điều kiện mua', wait: 'Chờ điểm mua', watch: 'Chỉ theo dõi', avoid: 'Chưa nên mua', dip: 'Bắt đáy ngắn', diplong: 'Tích luỹ dài hạn' };
+  for (const s of [...b.stocks].sort((x, y) => (LIQ.get(y.s) || 0) - (LIQ.get(x.s) || 0))) {   // ưu tiên mã thanh khoản lớn
+    if (!(s.last > 0)) continue;
+    const liq = LIQ.get(s.s) || 0, r = rows.get(s.s), verdict = r ? `Web chấm: ${CAT[r.cat] || r.cat}${r.small ? ', mã nhỏ' : ''}.` : 'Web chưa chấm mã này.', sec = r && r.sec ? ` (${r.sec})` : '';
+    if (s.ceil > 0 && s.last >= s.ceil * 0.999 && liq >= 10e9 && INFO.n.ceil < 5) {
+      let run = 1; for (const d of days) { if (J.some(x => x.d === d && x.k === 'ceil' && x.s === s.s)) run++; else break; }
+      if (radarAdd({ s: s.s, k: 'iceil', tone: 'up', px: s.last, info: 1, nopush: true, title: `📊 TĂNG TRẦN · ${s.s}${sec}: trần phiên thứ ${run}`,
+        body: `${s.s} đang ở giá trần ${(+s.last).toFixed(2)} (+${(+s.pct).toFixed(1)}%). ${verdict} Số liệu 5 năm: mua giá mở cửa phiên sau trần đầu tiên, 3 phiên sau TB −0,9%, 39% có lãi; khoảng 1/10 mã chạy tiếp nhiều phiên trần. Đây là thông tin để chị biết, không phải khuyến nghị mua.` })) { INFO.n.ceil++; infoPush(s.s, 'iceil'); }
+    }
+    const pace = TA.paceOf(s.val, liq, m), rng = s.high - s.low, pos = rng > 0 ? (s.last - s.low) / rng : 0.5;
+    if (!(s.ceil > 0 && s.last >= s.ceil * 0.999) && liq >= 20e9 && pace >= 2.5 && s.pct >= 2 && pos >= 0.7 && INFO.n.flow < 5) {
+      if (radarAdd({ s: s.s, k: 'iflow', tone: 'up', px: s.last, info: 1, nopush: true, title: `📊 DÒNG TIỀN ĐỘT BIẾN · ${s.s}${sec}: khối lượng ×${pace.toFixed(1)}`,
+        body: `${s.s} ${(+s.last).toFixed(2)} (+${(+s.pct).toFixed(1)}%), khối lượng dự kiến gấp ${pace.toFixed(1)} lần trung bình, giá đang gần đỉnh phiên. ${verdict}${r && r.run3 ? ' Ngành đang/mới chạy: thuộc bảng Dòng tiền + ngành.' : ''} Số liệu 5 năm: dòng tiền đột biến đơn lẻ, lướt T+2 TB ≈ −0,5%; giữ ~2 tuần khá hơn nếu ngành cũng đang lên. Thông tin để chị biết, không phải khuyến nghị mua.` })) { INFO.n.flow++; infoPush(s.s, 'iflow'); }
+    }
+  }
+}
+async function infoPush(sym, k) {
+  if (!pushCount()) return; const ev = RADAR.list.find(x => x.s === sym && x.k === k); if (!ev) return;
+  for (const [id, x] of Object.entries(ACC.data.push)) if (x.info !== false && pushOnce(id, 'i:' + ev.id)) await pushSend(id, { title: ev.title, body: ev.body, tag: 'info-' + ev.id, s: sym });
+}
 let MKT_STUDY = {};   // câu số liệu lịch sử đính kèm thông báo, nạp từ mktMoveStudy
 async function mktStudyLoad() { try { const r = await mktMoveStudy(), g = r.groups, T = (k, w) => { const x = g[k]; return x && x.d10 && x.d10.n >= 10 ? `Lịch sử ${x.d10.n} lần VN-Index ${w}: 10 phiên sau TB ${x.d10.avg > 0 ? '+' : ''}${x.d10.avg.toFixed(1).replace('.', ',')}%, ${x.d10.win}% số lần tăng${x.dd10 && x.dd10.avg != null ? `, có lúc giảm sâu thêm TB ${x.dd10.avg.toFixed(1).replace('.', ',')}%` : ''}. ` : ''; };
   MKT_STUDY = { dn1: T('down1.5', 'giảm ≥ 1,5%'), dn2: T('down2.5', 'giảm ≥ 2,5%'), up1: T('up1.5', 'tăng ≥ 1,5%'), up2: T('up2.5', 'tăng ≥ 2,5%') }; } catch {} }
@@ -2301,6 +2327,7 @@ function radarTick(b) {
   journalSnap(cls, m);
   try { mktRegimeTick(cls.marketIdx, m); } catch {}
   try { gomAlertTick(cls, m); } catch {}
+  try { infoTick(b, cls, m); } catch {}
   if (m >= 880) fhistSnap(b);
   const weak = cls.marketIdx != null && cls.marketIdx <= 1 ? ' Thị trường đang yếu: chỉ mua thăm dò, tỷ trọng nhỏ, luôn đặt cắt lỗ.' : '';
   const f = x => (+x).toFixed(2);
@@ -2528,7 +2555,7 @@ async function holdScan(b) {
 function pushCfgClean(j) {
   const hold = (Array.isArray(j.hold) ? j.hold : []).slice(0, 30).map(h => ({ s: cleanSym(h.s), q: +h.q || 0, p: +h.p || 0, d: String(h.d || '').slice(0, 10) })).filter(h => h.s && h.p > 0);
   const alerts = (Array.isArray(j.alerts) ? j.alerts : []).slice(0, 50).map(a => ({ id: String(a.id).slice(0, 30), s: cleanSym(a.s), t: String(a.t), v: +a.v })).filter(a => a.s && ALT_TXT[a.t] && a.v > 0);
-  return { buy: j.buy !== false, holdOn: j.holdOn !== false, mkt: j.mkt !== false, hold, alerts };
+  return { buy: j.buy !== false, holdOn: j.holdOn !== false, mkt: j.mkt !== false, info: j.info !== false, hold, alerts };
 }
 const pushId = ep => crypto2.createHash('sha256').update(String(ep)).digest('hex').slice(0, 20);
 async function handlePush(req, res, p) {
@@ -2723,4 +2750,4 @@ if (require.main === module) {
     }).catch(e => log('⚠ Chưa tải được bảng giá:', e.message));
   });
 }
-module.exports = { handle, _mkt: { mktTick: (b) => mktTick(b), mktNewsTick: () => mktNewsTick(), mktRegimeTick: (a, b) => mktRegimeTick(a, b), gomAlertTick: (a, b) => gomAlertTick(a, b), MKT }, tradePlan, prevStopOf, _setBoard: b => { lastBoard = b; }, normVPS, mergeLive, analyze: TA.analyze, _cache: cache, _acc: ACC, _macro: { macroGroups, macroFor, imgOf }, _radarAdd: radarAdd, _radar: { radarTick, RADAR, RING, LIQ } };
+module.exports = { handle, _mkt: { mktTick: (b) => mktTick(b), mktNewsTick: () => mktNewsTick(), mktRegimeTick: (a, b) => mktRegimeTick(a, b), gomAlertTick: (a, b) => gomAlertTick(a, b), infoTick: (a, b, c) => infoTick(a, b, c), MKT }, tradePlan, prevStopOf, _setBoard: b => { lastBoard = b; }, normVPS, mergeLive, analyze: TA.analyze, _cache: cache, _acc: ACC, _macro: { macroGroups, macroFor, imgOf }, _radarAdd: radarAdd, _radar: { radarTick, RADAR, RING, LIQ } };
