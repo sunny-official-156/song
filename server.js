@@ -1215,7 +1215,7 @@ async function accumStudy(top = 150) {
    Yếu tố: dòng tiền vào đột biến, gom âm thầm, khối lượng chặn đà giảm, ngành đang chạy / mới chuyển mạnh, độ rộng ngành, RS, xu hướng, sát đỉnh, nền chặt, thị trường.
    Mua giá đóng cửa ngày t; r2 = bán đóng cửa t+2 (sớm nhất theo T+2), r3 = đóng cửa t+3; run = r3 ≥ 5%. ---------- */
 async function run3Study(top = 200) {
-  return cached('run3:' + top, 12 * 3600e3, async () => {
+  return cached('run3b:' + top, 12 * 3600e3, async () => {
     const b = await getBoard(), sm = await sectorMap(), ib = (await history('VNINDEX', '1D', 1600)).bars;
     const ic = new Map(ib.map((x, i) => [dayKey(x.t), i])), IC = ib.map(x => x.c);
     const iUp = ib.map((x, i) => i >= 50 && IC[i] > IC.slice(i - 49, i + 1).reduce((a, y) => a + y, 0) / 50);
@@ -1235,12 +1235,12 @@ async function run3Study(top = 200) {
       }
     }
     const secCum = {}; for (const k in SR) { const c = [1]; for (let j = 1; j < NI; j++) c.push(c[j - 1] * (1 + (SR[k][j][1] >= 3 ? SR[k][j][0] / SR[k][j][1] : 0))); secCum[k] = c; }
-    const G = {}, put = (k, r2, r3, mx) => { const g = G[k] = G[k] || { r2: [], r3: [], run: 0, n: 0, hit: 0 }; g.n++; g.r2.push(r2); g.r3.push(r3); if (r3 >= 5) g.run++; if (mx >= 5) g.hit++; };
+    const G = {}, put = (k, r2, r3, mx, tp, r10) => { const g = G[k] = G[k] || { r2: [], r3: [], tp: [], r10: [], run: 0, n: 0, hit: 0 }; g.n++; g.r2.push(r2); g.r3.push(r3); g.tp.push(tp); if (r10 != null) g.r10.push(r10); if (r3 >= 5) g.run++; if (mx >= 5) g.hit++; };
     for (const [sym, bars] of D) {
       const k = secOf(sym), L = bars.length, C = bars.map(x => x.c), V = bars.map(x => x.v);
       const pc = [0]; for (let i = 0; i < L; i++) pc.push(pc[i] + C[i]); const ma = (n, i) => (pc[i + 1] - pc[i - n + 1]) / n;
       const last = {};
-      for (let i = 60; i < L - 3; i++) {
+      for (let i = 60; i < L - 5; i++) {
         const val20 = bars.slice(i - 19, i + 1).reduce((a, x) => a + x.c * x.v * 1000, 0) / 20; if (val20 < 10e9) continue;
         const j = ic.get(dayKey(bars[i].t)); if (j == null || j < 20) continue;
         const p = C[i], pct = (p / C[i - 1] - 1) * 100, a20 = V.slice(i - 20, i).reduce((a, x) => a + x, 0) / 20, rng = bars[i].h - bars[i].l, pos = rng > 0 ? (p - bars[i].l) / rng : 0.5;
@@ -1260,7 +1260,11 @@ async function run3Study(top = 200) {
         let h10 = -1e9, l10 = 1e9; for (let z = i - 9; z <= i; z++) { h10 = Math.max(h10, bars[z].h); l10 = Math.min(l10, bars[z].l); } f.tight = (h10 / l10 - 1) * 100 < 6;
         f.mkt = !!iUp[j]; f.big = val20 >= 50e9;
         const r2 = (C[i + 2] / p - 1) * 100, r3 = (C[i + 3] / p - 1) * 100; let mx = -1e9; for (let z = i + 1; z <= i + 3; z++) mx = Math.max(mx, (bars[z].h / p - 1) * 100);
-        const add = key => { if (last[key] != null && i - last[key] < 3) return; last[key] = i; put(key, r2, r3, mx); };
+        // mô phỏng lệnh thực tế: chỉ bán được từ phiên t+2 (T+2); chốt lời +5%, cắt lỗ −4%, không chạm thì bán đóng cửa t+5; trừ phí + thuế 0,4%
+        let tp = null; for (let z = i + 2; z <= i + 5; z++) { if (bars[z].o <= p * 0.96) { tp = (bars[z].o / p - 1) * 100; break; } if (bars[z].l <= p * 0.96) { tp = -4; break; } if (bars[z].h >= p * 1.05) { tp = 5; break; } }
+        if (tp == null) tp = (C[i + 5] / p - 1) * 100; tp -= 0.4;
+        const r10 = i + 10 < L ? (C[i + 10] / p - 1) * 100 : null;
+        const add = key => { if (last[key] != null && i - last[key] < 3) return; last[key] = i; put(key, r2, r3, mx, tp, r10); };
         add('base');
         for (const x of Object.keys(f)) if (f[x]) add(x);
         const combos = {
@@ -1278,8 +1282,8 @@ async function run3Study(top = 200) {
     const base = G.base, rate = g => g.run / g.n;
     const sm2 = L => ({ avg: +(L.reduce((a, x) => a + x, 0) / L.length).toFixed(2), win: Math.round(L.filter(x => x > 0).length / L.length * 100), p10: +[...L].sort((a, z) => a - z)[Math.floor(L.length * 0.1)].toFixed(1) });
     const out = {}; for (const [x, g] of Object.entries(G)) { if (g.n < 30) { out[x] = { n: g.n }; continue; }
-      out[x] = { n: g.n, runPct: +(rate(g) * 100).toFixed(1), lift: +(rate(g) / rate(base)).toFixed(2), hitPct: Math.round(g.hit / g.n * 100), r2: sm2(g.r2), r3: sm2(g.r3) }; }
-    return { t: Date.now(), stocks: D.size, note: 'Mua đóng cửa t. r2 = bán đóng cửa t+2 (sớm nhất được bán theo T+2), r3 = đóng cửa t+3. runPct = % lần tăng ≥5% sau 3 phiên; hitPct = % lần giá cao nhất trong 3 phiên chạm ≥ +5%; lift = runPct so với mặt bằng. Chỉ mã ≥10 tỷ/phiên; cùng một dấu hiệu trên một mã cách nhau ≥3 phiên.', groups: Object.fromEntries(Object.entries(out).sort((a, z) => (z[1].lift || 0) - (a[1].lift || 0))) };
+      out[x] = { n: g.n, runPct: +(rate(g) * 100).toFixed(1), lift: +(rate(g) / rate(base)).toFixed(2), hitPct: Math.round(g.hit / g.n * 100), r2: sm2(g.r2), r3: sm2(g.r3), trade: sm2(g.tp), r10: g.r10.length >= 30 ? sm2(g.r10) : null }; }
+    return { t: Date.now(), stocks: D.size, note: 'trade = mô phỏng lệnh thật: bán được từ t+2, chốt lời +5% / cắt lỗ −4% (mở cửa đã dưới −4% thì bán giá mở cửa), không chạm thì bán đóng cửa t+5, đã trừ 0,4% phí thuế. r10 = giữ 10 phiên. Mua đóng cửa t. r2 = bán đóng cửa t+2 (sớm nhất được bán theo T+2), r3 = đóng cửa t+3. runPct = % lần tăng ≥5% sau 3 phiên; hitPct = % lần giá cao nhất trong 3 phiên chạm ≥ +5%; lift = runPct so với mặt bằng. Chỉ mã ≥10 tỷ/phiên; cùng một dấu hiệu trên một mã cách nhau ≥3 phiên.', groups: Object.fromEntries(Object.entries(out).sort((a, z) => (z[1].lift || 0) - (a[1].lift || 0))) };
   });
 }
 
